@@ -1,0 +1,250 @@
+const $=s=>document.querySelector(s), main=$('#main');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+let S, activeRunId=0;
+async function api(url,body){
+  const r=await fetch('/api/'+url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const d=await r.json();if(!r.ok)throw Error(d.error);return d;
+}
+const guard=fn=>async()=>{try{await fn()}catch(e){alert(e.message)}};
+function on(sel,fn){document.querySelectorAll(sel).forEach(el=>el.onclick=guard(()=>fn(el.dataset)))}
+function consoleBridge(runId){
+  return `<script>(function(){
+    var id=${JSON.stringify(runId)};
+    function fmt(v){
+      if(v instanceof Error)return v.stack||v.message;
+      if(typeof v==='object'&&v!==null){try{return JSON.stringify(v)}catch(e){return String(v)}}
+      return String(v);
+    }
+    function send(level,args){
+      try{parent.postMessage({type:'cc-log',runId:id,level:level,text:Array.prototype.map.call(args,fmt).join(' ')},'*')}catch(e){}
+    }
+    ['log','info','warn','error'].forEach(function(k){
+      var orig=console[k];
+      console[k]=function(){send(k,arguments);if(orig)orig.apply(console,arguments)};
+    });
+    window.addEventListener('error',function(e){send('error',[e.message+(e.lineno?' (line '+e.lineno+')':'')])});
+    window.addEventListener('unhandledrejection',function(e){send('error',['Unhandled rejection: '+fmt(e.reason)])});
+    window.addEventListener('keydown',function(e){if(e.key==='Escape')try{parent.postMessage({type:'cc-esc',runId:id},'*')}catch(err){}});
+  })();<\/script>`;
+}
+function build(code,runId){
+  let cssDone=false, jsDone=false;
+  const safeCss=String(code.css||'').replace(/<\/style/gi,'<\\/style');
+  const safeJs=String(code.js||'').replace(/<\/script/gi,'<\\/script');
+  let html=String(code.html||'')
+    .replace(/<link[^>]*href=["'](?:\.?\/)?style\.css["'][^>]*>/i,()=>{cssDone=true;return `<style>${safeCss}</style>`})
+    .replace(/<script[^>]*src=["'](?:\.?\/)?script\.js["'][^>]*>\s*<\/script>/i,()=>{jsDone=true;return `<script>${safeJs}<\/script>`});
+  if(!cssDone&&safeCss.trim()){
+    const style=`<style>${safeCss}</style>`;
+    html=/<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>style+'</head>'):style+html;
+  }
+  if(!jsDone&&safeJs.trim()){
+    const script=`<script>${safeJs}<\/script>`;
+    html=/<\/body>/i.test(html)?html.replace(/<\/body>/i,()=>script+'</body>'):html+script;
+  }
+  if(runId){
+    const bridge=consoleBridge(runId);
+    html=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,m=>m+bridge):bridge+html;
+    html+=`\n<!-- run:${runId} -->`;
+  }
+  return html;
+}
+window.addEventListener('message',e=>{
+  const frame=$('#out-frame'), out=$('#console-out');
+  if(!frame||e.source!==frame.contentWindow||e.data?.runId!==activeRunId)return;
+  if(e.data.type==='cc-esc'){
+    const box=$('#out-box'), bg=$('#modal-backdrop');
+    if(box)box.classList.remove('modal-open');
+    if(bg)bg.classList.remove('open');
+    return;
+  }
+  if(!out||e.data.type!=='cc-log')return;
+  const empty=out.querySelector('.log-empty');
+  if(empty)empty.remove();
+  const line=document.createElement('div');
+  line.className='log-line '+(e.data.level||'log');
+  line.textContent=`[${e.data.level}] ${e.data.text}`;
+  out.appendChild(line);
+  out.scrollTop=out.scrollHeight;
+  if(e.data.level==='error'){
+    const st=$('#run-status');
+    if(st){st.className='badge err';st.textContent='Runtime error'}
+  }
+});
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    const box=$('#out-box'), bg=$('#modal-backdrop');
+    if(box?.classList.contains('modal-open')){
+      box.classList.remove('modal-open');
+      bg?.classList.remove('open');
+    }
+  }
+});
+async function load(view=home){
+  try{S=await api('state')}catch{return login()}
+  $('#nav').innerHTML=`<span class="user-pill">${esc(S.me.name)}</span><button id="home">${S.me.admin?'Teacher panel':'My tasks'}</button><button id="rank">Leaderboard</button><button id="out">Log out</button>`;
+  on('#home',()=>load());on('#rank',()=>load(leaders));
+  on('#out',async()=>{await api('logout',{});login()});
+  view();
+}
+function login(){
+  main.className='';
+  $('#nav').innerHTML='';
+  main.innerHTML=`<section class="login"><h1>Log in to your class</h1><label>Name<input id="n" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><div class="login-actions"><button id="in">Log in</button><button id="reg" class="btn-secondary">Create student account</button></div></section>`;
+  const go=u=>async()=>{await api(u,{name:$('#n').value,pass:$('#p').value});await load()};
+  on('#in',go('login'));on('#reg',go('register'));
+}
+function home(){
+  if(S.me.admin)return admin();
+  main.className='';
+  const r=S.board.find(x=>x.id===S.me.id);
+  main.innerHTML=`<section><h1>Your progress</h1><p>Rank <span class="score">#${r.rank}</span> of ${S.board.length} · Completed <b>${r.done}</b> of <b>${S.tasks.length}</b> tasks · Total points <span class="score">${r.total}</span></p><progress value="${r.done}" max="${S.tasks.length||1}"></progress></section>
+  <section><h2>Tasks</h2><table><thead><tr><th>Task</th><th>Best score</th><th>Action</th></tr></thead><tbody>${S.tasks.map(t=>{const s=S.subs.find(x=>x.task===t.id);return `<tr><td><b>${esc(t.title)}</b></td><td class="score">${s?s.score+'/100':'—'}</td><td><button data-id="${t.id}">${s?'Improve':'Start'}</button></td></tr>`}).join('')||'<tr><td colspan="3">No tasks yet. Check back soon.</td></tr>'}</tbody></table></section>`;
+  on('[data-id]',d=>editor(S.tasks.find(t=>t.id===d.id)));
+}
+function editor(t){
+  const key=`draft:${S.me.id}:${t.id}`;
+  const starter={html:'<!doctype html>\n<html>\n<head>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n\n  <script src="script.js"><\/script>\n</body>\n</html>',css:'',js:''};
+  const files=[['html','index.html'],['css','style.css'],['js','script.js']];
+  const sub=S.subs.find(x=>x.task===t.id);
+  const code=JSON.parse(localStorage.getItem(key)||'null')||sub?.code||starter;
+  main.className='wide';
+  main.innerHTML=`<div class="work">
+    <div class="pane-left">
+      <section class="task-box">
+        <div class="task-head">
+          <h1>${esc(t.title)}</h1>
+          <div class="task-meta">
+            ${sub?`<span class="badge ${sub.score===100?'ok':''}">Best ${sub.score}/100</span>`:''}
+            <button type="button" id="back" class="btn-ghost">← Tasks</button>
+          </div>
+        </div>
+        <p class="task-desc">${esc(t.desc)}</p>
+      </section>
+      <section id="out-box" class="output-box" role="dialog" aria-label="Code output">
+        <div class="pane-bar">
+          <h2>Output</h2>
+          <div class="pane-bar-right">
+            <span id="run-status" class="badge">Ready</span>
+            <button type="button" id="expand-out" class="btn-secondary btn-sm only-inline">⛶ Full screen</button>
+            <button type="button" id="modal-run" class="btn-run btn-sm only-modal">▶ Re-run</button>
+            <button type="button" id="close-modal" class="btn-secondary btn-sm only-modal">✕ Cancel</button>
+          </div>
+        </div>
+        <iframe id="out-frame" sandbox="allow-scripts allow-modals"></iframe>
+        <div class="console-wrap">
+          <div class="console-bar"><span>Console</span><button type="button" id="clear-log">Clear</button></div>
+          <div id="console-out" class="console-out"><div class="log-empty">Console output and errors will appear here.</div></div>
+        </div>
+      </section>
+      <div id="modal-backdrop" class="modal-backdrop"></div>
+    </div>
+    <section class="editor-box">
+      <div class="editor-top">
+        <div class="tabs" role="tablist">${files.map(([k,f],i)=>`<button type="button" class="tab${i?'':' active'}" role="tab" aria-selected="${!i}" data-tab="${k}"><span class="dot dot-${k}"></span>${f}</button>`).join('')}</div>
+        <div class="editor-tools">
+          <span class="shortcut-hint">Ctrl/⌘ + Enter to run</span>
+          <button type="button" id="reset" class="btn-reset">Reset</button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <div id="gutter" class="gutter" aria-hidden="true">1</div>
+        <div class="editor-files">${files.map(([k,f],i)=>`<textarea id="${k}" class="code-file${i?'':' active'}" aria-label="${f}" spellcheck="false">${esc(code[k])}</textarea>`).join('')}</div>
+      </div>
+      <div class="editor-footer">
+        <div class="editor-actions">
+          <div class="editor-btns">
+            <button type="button" id="run" class="btn-run">▶ Run</button>
+            <button type="button" id="send">Submit for score</button>
+          </div>
+        </div>
+        <p id="res"></p>
+      </div>
+    </section>
+  </div>`;
+  const read=()=>({html:$('#html').value,css:$('#css').value,js:$('#js').value});
+  const saveDraft=()=>localStorage.setItem(key,JSON.stringify(read()));
+  const activeTa=()=>$('.code-file.active');
+  const syncGutter=()=>{
+    const ta=activeTa(), g=$('#gutter');
+    if(!ta||!g)return;
+    const count=ta.value.split('\n').length;
+    g.textContent=Array.from({length:count},(_,i)=>i+1).join('\n');
+    g.scrollTop=ta.scrollTop;
+  };
+  const runCode=()=>{
+    const id=++activeRunId;
+    $('#console-out').innerHTML='<div class="log-empty">Console output and errors will appear here.</div>';
+    const st=$('#run-status');
+    st.className='badge ok';
+    st.textContent='Ran '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    $('#out-frame').srcdoc=build(read(),id);
+  };
+  const openModal=()=>{
+    $('#out-box').classList.add('modal-open');
+    $('#modal-backdrop').classList.add('open');
+  };
+  const closeModal=()=>{
+    $('#out-box').classList.remove('modal-open');
+    $('#modal-backdrop').classList.remove('open');
+  };
+  syncGutter();
+  runCode();
+  $('.editor-files').oninput=()=>{saveDraft();syncGutter()};
+  document.querySelectorAll('.code-file').forEach(ta=>{ta.onscroll=()=>{if(ta.classList.contains('active'))$('#gutter').scrollTop=ta.scrollTop}});
+  $('.editor-files').onkeydown=e=>{
+    if(e.key==='Tab'&&e.target.classList.contains('code-file')){
+      e.preventDefault();
+      e.target.setRangeText('  ',e.target.selectionStart,e.target.selectionEnd,'end');
+      saveDraft();syncGutter();
+    }else if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){
+      e.preventDefault();runCode();openModal();
+    }
+  };
+  on('#back',()=>load());
+  on('[data-tab]',d=>{
+    document.querySelectorAll('[data-tab]').forEach(el=>{const active=el.dataset.tab===d.tab;el.classList.toggle('active',active);el.setAttribute('aria-selected',active)});
+    document.querySelectorAll('.code-file').forEach(el=>el.classList.toggle('active',el.id===d.tab));
+    syncGutter();
+    $('#'+d.tab).focus();
+  });
+  on('#clear-log',()=>{$('#console-out').innerHTML='<div class="log-empty">Cleared.</div>'});
+  on('#reset',()=>{
+    if(!confirm('Reset all 3 files to starter code?'))return;
+    $('#html').value=starter.html;$('#css').value=starter.css;$('#js').value=starter.js;
+    localStorage.removeItem(key);syncGutter();runCode();
+  });
+  on('#expand-out',openModal);
+  on('#close-modal',closeModal);
+  on('#modal-backdrop',closeModal);
+  on('#modal-run',runCode);
+  on('#run',()=>{runCode();openModal()});
+  on('#send',async()=>{
+    const r=await api('submit',{task:t.id,...read()});
+    const res=$('#res');
+    const hasSyn=Boolean(r.syntaxErrors&&r.syntaxErrors.length);
+    res.className=hasSyn?'fail':(r.missed.length?'':'pass');
+    const syn=hasSyn?` Syntax errors: ${esc(r.syntaxErrors.join(' | '))}.`:'';
+    const miss=r.missed.length?` Still missing: ${esc(r.missed.join(', '))}.`:'';
+    res.innerHTML=`Score <span class="badge ${r.score===100?'ok':(hasSyn?'err':'')}">${r.score}/100</span> · Best <b>${r.best}/100</b>.${syn}${miss||(!hasSyn?' Every check passed.':'')}`;
+  });
+}
+function leaders(){
+  main.className='';
+  main.innerHTML=`<section><h1>All-time leaderboard</h1><table><thead><tr><th>Rank</th><th>Student</th><th>Tasks done</th><th>Points</th></tr></thead><tbody>${S.board.map(r=>`<tr class="${r.id===S.me.id?'me':''}"><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.done}/${S.tasks.length}</td><td class="score">${r.total}</td></tr>`).join('')}</tbody></table></section>`;
+}
+function admin(){
+  main.className='';
+  main.innerHTML=`<section><h1>Upload a task</h1><label>Title<input id="t"></label><label>Instructions<textarea id="d"></textarea></label><label>Checks, one per line: file | text the code must contain | points<textarea id="c">html | <h1 | 50\ncss | color | 50</textarea></label><button id="add">Publish task</button></section>
+  <section><h2>Tasks</h2><table><thead><tr><th>Title</th><th>Action</th></tr></thead><tbody>${S.tasks.map(t=>`<tr><td>${esc(t.title)}</td><td><button data-del="${t.id}" class="btn-secondary">Delete</button></td></tr>`).join('')}</tbody></table></section>
+  <section><h2>Submissions</h2><table><thead><tr><th>Student</th><th>Task</th><th>Score</th><th>Tries</th><th>Review</th></tr></thead><tbody>${S.subs.map((s,i)=>`<tr><td>${esc(s.name)}</td><td>${esc(S.tasks.find(t=>t.id===s.task)?.title)}</td><td class="score">${s.score}</td><td>${s.tries} tries</td><td><button data-view="${i}" class="btn-secondary">View and re-mark</button></td></tr>`).join('')||'<tr><td colspan="5">No submissions yet.</td></tr>'}</tbody></table><div id="view"></div></section>`;
+  on('#add',async()=>{const checks=$('#c').value.split('\n').map(l=>{const p=l.split('|');return {file:p[0].trim().toLowerCase(),points:Number(p.pop()),text:p.slice(1).join('|').trim()}});
+    await api('task',{title:$('#t').value,desc:$('#d').value,checks});await load()});
+  on('[data-del]',async d=>{if(confirm('Delete this task and its scores?')){await api('delete',{id:d.del});await load()}});
+  on('[data-view]',d=>{const s=S.subs[d.view];
+    $('#view').innerHTML=`<iframe sandbox="allow-scripts allow-modals"></iframe><pre>${esc(Object.values(s.code).join('\n\n'))}</pre><button id="mark">Change score</button>`;
+    $('#view iframe').srcdoc=build(s.code);
+    on('#mark',async()=>{const n=prompt('New score (0–100)',s.score);if(n!==null&&n!==''){await api('score',{user:s.user,task:s.task,score:n});await load()}});
+  });
+}
+load();

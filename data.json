@@ -1,0 +1,182 @@
+{
+ "users": [
+  {
+   "id": "admin",
+   "name": "admin",
+   "admin": true,
+   "pass": "010e508b8376fe4c52b27a81:30e96aaaecd1f868024e1208dd25d3955cd1eb76c9574a1fee81ee8176c7cb06"
+  },
+  {
+   "id": "7bcfb262a5c204dd195ebf52",
+   "name": "praveen",
+   "pass": "e48a4bf25d48767e93ec5477:b6405a16594452164bfef38f01639737cbb53d594b72ae790bca090b4d8217c6"
+  },
+  {
+   "id": "bf99bd79e5236e9143e75317",
+   "name": "raja",
+   "pass": "48cddf6687979548a774b8cb:069f00308bdd351a96f6b30b74daf1ba060fe8aac67b9ce6e0e230709c58f100"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "c13fa1ec5b5d6d27d2189032",
+   "title": "Design a webpage using HTML5 semantic elements, hyperlinks, images, and lists to present information about a college department.",
+   "desc": "1. Use HTML5 semantic elements such as <header>, <nav>, <main>, <section>, <article>, and <footer>.\n2. Add a college department name as the main heading using <h1>.\n3. Create navigation hyperlinks to Home, Faculty, Courses, and Contact sections.\n4. Insert at least one relevant image using the <img> element.\n5. Display department information using paragraphs and headings.\n6. Create an unordered list of faculty members.\n7. Create an ordered list of courses offered.\n8. Add a hyperlink to the official college website.\n9. Use CSS to style the webpage with appropriate colors, fonts, spacing, and layout.",
+   "checks": [
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<h1"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<header"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<nav"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<main"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<section"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<footer"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<a"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<img"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<ul"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<ol"
+    },
+    {
+     "file": "css",
+     "points": 10,
+     "text": "color"
+    }
+   ]
+  },
+  {
+   "id": "d7b944cd964a7184cd000d6f",
+   "title": "Create a webpage to display a weekly class timetable for a college using HTML5 table elements.",
+   "desc": "1. Use the <table> tag to create the timetable.\n2. Use <caption> to display the timetable title.\n3. Use <thead>, <tbody>, and <tfoot> to organize the table.\n4. Use <tr> to define table rows.\n5. Use <th> for table headings.\n6. Use <td> to display subject names.\n7. Use the rowspan attribute to merge cells vertically wherever required.\n8. Use the colspan attribute to merge cells horizontally wherever required.\n9. Include days from Monday to Saturday.\n10. Include time slots, subjects, lunch break, and practical sessions.\n11. Apply CSS styling for borders, colors, alignment, and spacing.",
+   "checks": [
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<table"
+    },
+    {
+     "file": "html",
+     "points": 5,
+     "text": "<caption"
+    },
+    {
+     "file": "html",
+     "points": 5,
+     "text": "<thead"
+    },
+    {
+     "file": "html",
+     "points": 5,
+     "text": "<tbody"
+    },
+    {
+     "file": "html",
+     "points": 5,
+     "text": "<tfoot"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<tr"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<th"
+    },
+    {
+     "file": "html",
+     "points": 10,
+     "text": "<td"
+    },
+    {
+     "file": "html",
+     "points": 15,
+     "text": "rowspan"
+    },
+    {
+     "file": "html",
+     "points": 15,
+     "text": "colspan"
+    },
+    {
+     "file": "css",
+     "points": 5,
+     "text": "border-collapse"
+    },
+    {
+     "file": "css",
+     "points": 5,
+     "text": "text-align"
+    },
+    {
+     "file": "css",
+     "points": 5,
+     "text": "background-color"
+    }
+   ]
+  }
+ ],
+ "subs": [
+  {
+   "user": "7bcfb262a5c204dd195ebf52",
+   "task": "c13fa1ec5b5d6d27d2189032",
+   "score": 100,
+   "tries": 2,
+   "code": {
+    "html": "\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Computer Science Department</title>\n    <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n\n    <!-- Header -->\n    <header>\n        <h1>Department of Computer Science and Engineering</h1>\n        <p>Welcome to Our College Department</p>\n    </header>\n\n    <!-- Navigation -->\n    <nav>\n        <a href=\"#home\">Home</a>\n        <a href=\"#faculty\">Faculty</a>\n        <a href=\"#courses\">Courses</a>\n        <a href=\"#contact\">Contact</a>\n    </nav>\n\n    <!-- Main Content -->\n    <main>\n\n        <!-- Home Section -->\n        <section id=\"home\">\n            <h2>About Our Department</h2>\n\n            <img\n                src=\"https://images.unsplash.com/photo-1497366754035-f200968a6e72\"\n                alt=\"College computer science department\"\n            >\n\n            <p>\n                The Department of Computer Science and Engineering\n                provides quality education in programming, artificial\n                intelligence, machine learning, and software development.\n            </p>\n\n            <p>\n                Our department focuses on practical learning,\n                innovation, research, and industry-oriented skills.\n            </p>\n\n            <a href=\"https://www.iitp.ac.in/\" target=\"_blank\">\n                Visit College Website\n            </a>\n        </section>\n\n        <!-- Faculty Section -->\n        <section id=\"faculty\">\n            <h2>Our Faculty Members</h2>\n\n            <ul>\n                <li>Dr. Rahul Sharma - Head of Department</li>\n                <li>Dr. Priya Singh - Associate Professor</li>\n                <li>Mr. Amit Kumar - Assistant Professor</li>\n                <li>Ms. Neha Verma - Assistant Professor</li>\n            </ul>\n        </section>\n\n        <!-- Courses Section -->\n        <section id=\"courses\">\n            <h2>Courses Offered</h2>\n\n            <ol>\n                <li>Data Structures and Algorithms</li>\n                <li>Database Management Systems</li>\n                <li>Artificial Intelligence</li>\n                <li>Machine Learning</li>\n                <li>Web Development</li>\n            </ol>\n        </section>\n\n        <!-- Contact Section -->\n        <section id=\"contact\">\n            <h2>Contact Information</h2>\n\n            <p>Email: cse@college.edu</p>\n            <p>Phone: +91 9876543210</p>\n            <p>Address: College Campus, India</p>\n\n            <a href=\"mailto:cse@college.edu\">\n                Send Email\n            </a>\n        </section>\n\n    </main>\n\n    <!-- Footer -->\n    <footer>\n        <p>&copy; 2026 Computer Science Department. All Rights Reserved.</p>\n    </footer>\n\n</body>\n</html>\n",
+    "css": "\n/* General Styling */\nbody {\n    font-family: Arial, sans-serif;\n    margin: 0;\n    padding: 0;\n    background-color: #f4f4f4;\n    color: #333333;\n}\n\n/* Header */\nheader {\n    background-color: #003366;\n    color: white;\n    text-align: center;\n    padding: 30px;\n}\n\n/* Navigation */\nnav {\n    background-color: #222222;\n    padding: 15px;\n    text-align: center;\n}\n\nnav a {\n    color: white;\n    text-decoration: none;\n    margin: 15px;\n    font-weight: bold;\n}\n\nnav a:hover {\n    color: yellow;\n}\n\n/* Main Content */\nmain {\n    width: 85%;\n    margin: 20px auto;\n}\n\n/* Sections */\nsection {\n    background-color: white;\n    padding: 25px;\n    margin-bottom: 20px;\n    border-radius: 8px;\n}\n\n/* Headings */\nh2 {\n    color: #003366;\n}\n\n/* Images */\nimg {\n    width: 100%;\n    max-width: 600px;\n    height: 250px;\n    object-fit: cover;\n    border-radius: 8px;\n}\n\n/* Lists */\nul, ol {\n    line-height: 2;\n}\n\n/* Links */\na {\n    color: #0066cc;\n}\n\na:hover {\n    color: #ff6600;\n}\n\n/* Footer */\nfooter {\n    background-color: #003366;\n    color: white;\n    text-align: center;\n    padding: 15px;\n}\n",
+    "js": ""
+   },
+   "at": 1797524884364
+  },
+  {
+   "user": "bf99bd79e5236e9143e75317",
+   "task": "c13fa1ec5b5d6d27d2189032",
+   "score": 0,
+   "tries": 2,
+   "code": {
+    "html": "<!doctype html>\n<html>\n<head>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n\n  <script src=\"script.js\"></script>\n</body>\n</html>",
+    "css": "",
+    "js": ""
+   },
+   "at": 1797525193160
+  }
+ ]
+}
