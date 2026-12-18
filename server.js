@@ -33,6 +33,14 @@ async function start() {
         }
       });
     }
+    const imgMatch = url.match(/^\/images\/([a-z0-9_-]+\.svg)$/i);
+    if (imgMatch) {
+      const imgPath = path.join(__dirname, 'public', 'images', imgMatch[1]);
+      if (fs.existsSync(imgPath)) {
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
+        return fs.createReadStream(imgPath).pipe(res);
+      }
+    }
     const f = files[url];
     if (!f) {
       res.writeHead(404);

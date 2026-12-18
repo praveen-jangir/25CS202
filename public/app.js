@@ -1,6 +1,31 @@
 const $=s=>document.querySelector(s), main=$('#main');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-let S, activeRunId=0;
+const DUMMY_IMAGES=[
+  {file:'campus.svg',label:'College Campus',alt:'College campus building'},
+  {file:'lab.svg',label:'Computer Lab',alt:'Computer laboratory workstations'},
+  {file:'library.svg',label:'Library',alt:'College central library bookshelves'},
+  {file:'student.svg',label:'Student Avatar',alt:'Student profile avatar'},
+  {file:'banner.svg',label:'Dept Banner',alt:'Department hero banner'}
+];
+let S, activeRunId=0, stopProctor=null;
+const fsSupported=()=>Boolean(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+const isFullscreen=()=>Boolean(document.fullscreenElement||document.webkitFullscreenElement);
+function requestFs(){
+  const el=document.documentElement;
+  const fn=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!fn)return Promise.resolve(false);
+  try{
+    const res=fn.call(el);
+    return res&&typeof res.then==='function'?res.then(()=>true,()=>false):Promise.resolve(true);
+  }catch{return Promise.resolve(false)}
+}
+function exitFs(){
+  const fn=document.exitFullscreen||document.webkitExitFullscreen;
+  if(fn&&isFullscreen())try{fn.call(document)}catch{}
+}
+function leaveEditor(exit=true){
+  if(stopProctor){const fn=stopProctor;stopProctor=null;fn(exit)}
+}
 async function api(url,body){
   const r=await fetch('/api/'+url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
   const d=await r.json();if(!r.ok)throw Error(d.error);return d;
@@ -27,11 +52,16 @@ function consoleBridge(runId){
     window.addEventListener('keydown',function(e){if(e.key==='Escape')try{parent.postMessage({type:'cc-esc',runId:id},'*')}catch(err){}});
   })();<\/script>`;
 }
+function resolveDummyImages(text){
+  if(typeof location==='undefined'||!location.href)return text;
+  return String(text||'').replace(/(["'(])(?:\.?\/)?(?:images\/)?(campus\.svg|lab\.svg|library\.svg|student\.svg|banner\.svg)(?=["')])/gi,
+    (_,pre,name)=>pre+new URL('images/'+name.toLowerCase(),location.href).href);
+}
 function build(code,runId){
   let cssDone=false, jsDone=false;
-  const safeCss=String(code.css||'').replace(/<\/style/gi,'<\\/style');
-  const safeJs=String(code.js||'').replace(/<\/script/gi,'<\\/script');
-  let html=String(code.html||'')
+  const safeCss=resolveDummyImages(String(code.css||'').replace(/<\/style/gi,'<\\/style'));
+  const safeJs=resolveDummyImages(String(code.js||'').replace(/<\/script/gi,'<\\/script'));
+  let html=resolveDummyImages(String(code.html||''))
     .replace(/<link[^>]*href=["'](?:\.?\/)?style\.css["'][^>]*>/i,()=>{cssDone=true;return `<style>${safeCss}</style>`})
     .replace(/<script[^>]*src=["'](?:\.?\/)?script\.js["'][^>]*>\s*<\/script>/i,()=>{jsDone=true;return `<script>${safeJs}<\/script>`});
   if(!cssDone&&safeCss.trim()){
@@ -81,13 +111,15 @@ window.addEventListener('keydown',e=>{
   }
 });
 async function load(view=home){
+  leaveEditor(view!==editor);
   try{S=await api('state')}catch{return login()}
   $('#nav').innerHTML=`<span class="user-pill">${esc(S.me.name)}</span><button id="home">${S.me.admin?'Teacher panel':'My tasks'}</button><button id="rank">Leaderboard</button><button id="out">Log out</button>`;
   on('#home',()=>load());on('#rank',()=>load(leaders));
-  on('#out',async()=>{await api('logout',{});login()});
+  on('#out',async()=>{leaveEditor(true);await api('logout',{});login()});
   view();
 }
 function login(){
+  leaveEditor(true);
   main.className='';
   $('#nav').innerHTML='';
   main.innerHTML=`<section class="login"><h1>Log in to your class</h1><label>Registration number<input id="n" autocomplete="username" placeholder="e.g. 25CS001"></label><label>Password<input id="p" type="password" minlength="6" autocomplete="current-password" placeholder="Minimum 6 characters"></label><div class="login-actions"><button id="in">Log in</button><button id="reg" class="btn-secondary">Create student account</button></div></section>`;
@@ -100,9 +132,15 @@ function home(){
   const r=S.board.find(x=>x.id===S.me.id);
   main.innerHTML=`<section><h1>Your progress</h1><p>Rank <span class="score">#${r.rank}</span> of ${S.board.length} · Completed <b>${r.done}</b> of <b>${S.tasks.length}</b> tasks · Total points <span class="score">${r.total}</span></p><progress value="${r.done}" max="${S.tasks.length||1}"></progress></section>
   <section><h2>Tasks</h2><table><thead><tr><th>Task</th><th>Best score</th><th>Action</th></tr></thead><tbody>${S.tasks.map(t=>{const s=S.subs.find(x=>x.task===t.id);return `<tr><td><b>${esc(t.title)}</b></td><td class="score">${s?s.score+'/100':'—'}</td><td><button data-id="${t.id}">${s?'Improve':'Start'}</button></td></tr>`}).join('')||'<tr><td colspan="3">No tasks yet. Check back soon.</td></tr>'}</tbody></table></section>`;
-  on('[data-id]',d=>editor(S.tasks.find(t=>t.id===d.id)));
+  on('[data-id]',d=>{
+    const task=S.tasks.find(t=>t.id===d.id);
+    if(!task)return;
+    const fsAttempt=requestFs();
+    editor(task,fsAttempt);
+  });
 }
-function editor(t){
+function editor(t,fsAttempt=null){
+  leaveEditor(false);
   const key=`draft:${S.me.id}:${t.id}`;
   const starter={html:'<!doctype html>\n<html>\n<head>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n\n  <script src="script.js"><\/script>\n</body>\n</html>',css:'',js:''};
   const files=[['html','index.html'],['css','style.css'],['js','script.js']];
@@ -138,10 +176,18 @@ function editor(t){
         </div>
       </section>
       <div id="modal-backdrop" class="modal-backdrop"></div>
+      <div id="fs-guard" class="fs-guard" role="alertdialog" aria-modal="true" aria-labelledby="fs-title">
+        <div class="fs-card">
+          <div id="fs-sec" class="fs-timer">40</div>
+          <h2 id="fs-title">Full Screen Required</h2>
+          <p>Please return to full screen within <b><span id="fs-sec-text">40</span> seconds</b>, otherwise your task will be automatically submitted.</p>
+          <button type="button" id="fs-enter">Enter Full Screen</button>
+        </div>
+      </div>
     </div>
     <section class="editor-box">
       <div class="editor-top">
-        <div class="tabs" role="tablist">${files.map(([k,f],i)=>`<button type="button" class="tab${i?'':' active'}" role="tab" aria-selected="${!i}" data-tab="${k}"><span class="dot dot-${k}"></span>${f}</button>`).join('')}</div>
+        <div class="tabs" role="tablist">${files.map(([k,f],i)=>`<button type="button" class="tab${i?'':' active'}" role="tab" aria-selected="${!i}" data-tab="${k}"><span class="dot dot-${k}"></span>${f}</button>`).join('')}<button type="button" class="tab" role="tab" aria-selected="false" data-tab="images"><span class="dot dot-img"></span>Images (${DUMMY_IMAGES.length})</button></div>
         <div class="editor-tools">
           <span class="shortcut-hint">Ctrl/⌘ + Enter to run</span>
           <button type="button" id="reset" class="btn-reset">Reset</button>
@@ -150,6 +196,10 @@ function editor(t){
       <div class="editor-body">
         <div id="gutter" class="gutter" aria-hidden="true">1</div>
         <div class="editor-files">${files.map(([k,f],i)=>`<textarea id="${k}" class="code-file${i?'':' active'}" aria-label="${f}" spellcheck="false">${esc(code[k])}</textarea>`).join('')}</div>
+        <div id="img-panel" class="img-panel">
+          <p class="img-panel-note">Use any image path below in HTML, CSS, or JS (e.g. <code>images/campus.svg</code>), or click Insert.</p>
+          <div class="img-grid">${DUMMY_IMAGES.map(img=>`<div class="img-card"><img src="images/${img.file}" alt="${esc(img.alt)}"><div class="img-meta"><strong>${esc(img.label)}</strong><code class="img-path">images/${img.file}</code><div class="img-actions"><button type="button" data-ins-html="${img.file}">+ HTML &lt;img&gt;</button><button type="button" class="btn-secondary" data-ins-css="${img.file}">+ CSS url()</button></div></div></div>`).join('')}</div>
+        </div>
       </div>
       <div class="editor-footer">
         <div class="editor-actions">
@@ -188,6 +238,65 @@ function editor(t){
     $('#out-box').classList.remove('modal-open');
     $('#modal-backdrop').classList.remove('open');
   };
+  let fsTimer=null, fsDeadline=0, autoSubmitted=false, destroyed=false;
+  const hideFsWarning=()=>{
+    if(fsTimer){clearInterval(fsTimer);fsTimer=null}
+    fsDeadline=0;
+    $('#fs-guard')?.classList.remove('open');
+  };
+  const updateFsDisplay=left=>{
+    if($('#fs-sec'))$('#fs-sec').textContent=left;
+    if($('#fs-sec-text'))$('#fs-sec-text').textContent=left;
+  };
+  const autoSubmit=async()=>{
+    if(autoSubmitted||destroyed)return;
+    autoSubmitted=true;
+    leaveEditor(true);
+    try{
+      const r=await api('submit',{task:t.id,...read()});
+      alert(`Time expired! You did not return to full screen within 40 seconds, so your task was automatically submitted.\nScore: ${r.score}/100 (Best: ${r.best}/100)`);
+    }catch(err){
+      alert('Time expired! Auto-submit failed: '+err.message);
+    }
+    await load();
+  };
+  const tickFs=()=>{
+    if(!fsDeadline||destroyed||autoSubmitted)return;
+    const left=Math.max(0,Math.ceil((fsDeadline-Date.now())/1000));
+    updateFsDisplay(left);
+    if(left<=0){
+      clearInterval(fsTimer);fsTimer=null;
+      autoSubmit();
+    }
+  };
+  const showFsWarning=()=>{
+    if(destroyed||autoSubmitted)return;
+    if(!fsDeadline)fsDeadline=Date.now()+40000;
+    tickFs();
+    $('#fs-guard')?.classList.add('open');
+    if(!fsTimer)fsTimer=setInterval(tickFs,250);
+  };
+  const checkScreen=()=>{
+    if(destroyed||autoSubmitted)return;
+    const ok=(!fsSupported()||isFullscreen())&&!document.hidden;
+    if(ok)hideFsWarning();
+    else showFsWarning();
+  };
+  const onFsChange=()=>checkScreen();
+  const onVisChange=()=>checkScreen();
+  document.addEventListener('fullscreenchange',onFsChange);
+  document.addEventListener('webkitfullscreenchange',onFsChange);
+  document.addEventListener('visibilitychange',onVisChange);
+  stopProctor=(shouldExit=true)=>{
+    destroyed=true;
+    hideFsWarning();
+    document.removeEventListener('fullscreenchange',onFsChange);
+    document.removeEventListener('webkitfullscreenchange',onFsChange);
+    document.removeEventListener('visibilitychange',onVisChange);
+    if(shouldExit)exitFs();
+  };
+  on('#fs-enter',async()=>{await requestFs();checkScreen()});
+  Promise.resolve(fsAttempt||requestFs()).then(()=>setTimeout(checkScreen,150));
   syncGutter();
   runCode();
   const denyClipboard=e=>{
@@ -210,12 +319,40 @@ function editor(t){
       e.preventDefault();runCode();openModal();
     }
   };
-  on('#back',()=>load());
-  on('[data-tab]',d=>{
-    document.querySelectorAll('[data-tab]').forEach(el=>{const active=el.dataset.tab===d.tab;el.classList.toggle('active',active);el.setAttribute('aria-selected',active)});
-    document.querySelectorAll('.code-file').forEach(el=>el.classList.toggle('active',el.id===d.tab));
-    syncGutter();
-    $('#'+d.tab).focus();
+  const switchTab=tab=>{
+    const isImg=tab==='images';
+    document.querySelectorAll('[data-tab]').forEach(el=>{const active=el.dataset.tab===tab;el.classList.toggle('active',active);el.setAttribute('aria-selected',active)});
+    document.querySelectorAll('.code-file').forEach(el=>el.classList.toggle('active',!isImg&&el.id===tab));
+    $('#gutter').style.display=isImg?'none':'';
+    editorFiles.style.display=isImg?'none':'flex';
+    $('#img-panel').classList.toggle('active',isImg);
+    if(!isImg){syncGutter();$('#'+tab).focus()}
+  };
+  on('#back',()=>{leaveEditor(true);load()});
+  on('[data-tab]',d=>switchTab(d.tab));
+  on('[data-ins-html]',d=>{
+    const img=DUMMY_IMAGES.find(x=>x.file===d.insHtml);
+    if(!img)return;
+    const tag=`<img src="images/${img.file}" alt="${img.alt}">`;
+    const ta=$('#html');
+    if(/<body>\s*<script/i.test(ta.value)){
+      ta.value=ta.value.replace(/(<body>\s*)/i,`$1  ${tag}\n`);
+    }else if(/<\/body>/i.test(ta.value)){
+      ta.value=ta.value.replace(/(\s*<\/body>)/i,`\n  ${tag}$1`);
+    }else{
+      ta.value+=(ta.value&&!ta.value.endsWith('\n')?'\n':'')+tag;
+    }
+    saveDraft();switchTab('html');runCode();
+  });
+  on('[data-ins-css]',d=>{
+    const ta=$('#css');
+    const rule=`background-image: url("images/${d.insCss}");`;
+    const pos=ta.selectionStart??ta.value.length;
+    const before=ta.value.slice(0,pos);
+    const inBlock=before.lastIndexOf('{')>before.lastIndexOf('}');
+    const snippet=inBlock?rule:`body {\n  ${rule}\n  background-size: cover;\n}`;
+    ta.setRangeText((before&&!before.endsWith('\n')?'\n':'')+snippet+'\n',pos,ta.selectionEnd??pos,'end');
+    saveDraft();switchTab('css');runCode();
   });
   on('#clear-log',()=>{$('#console-out').innerHTML='<div class="log-empty">Cleared.</div>'});
   on('#reset',()=>{

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <circle cx="540" cy="70" r="34" fill="#fde047"/>
+  <rect y="265" width="640" height="95" fill="#22c55e"/>
+  <rect x="160" y="130" width="320" height="145" rx="6" fill="#f8fafc" stroke="#1e293b" stroke-width="4"/>
+  <polygon points="140,130 320,65 500,130" fill="#1d4ed8" stroke="#1e293b" stroke-width="4"/>
+  <rect x="292" y="205" width="56" height="70" rx="4" fill="#334155"/>
+  <rect x="190" y="158" width="42" height="34" rx="3" fill="#93c5fd" stroke="#1e293b" stroke-width="2"/>
+  <rect x="252" y="158" width="42" height="34" rx="3" fill="#93c5fd" stroke="#1e293b" stroke-width="2"/>
+  <rect x="346" y="158" width="42" height="34" rx="3" fill="#93c5fd" stroke="#1e293b" stroke-width="2"/>
+  <rect x="408" y="158" width="42" height="34" rx="3" fill="#93c5fd" stroke="#1e293b" stroke-width="2"/>
+  <rect x="78" y="210" width="14" height="62" fill="#78350f"/>
+  <circle cx="85" cy="185" r="34" fill="#15803d"/>
+  <rect x="548" y="210" width="14" height="62" fill="#78350f"/>
+  <circle cx="555" cy="185" r="34" fill="#15803d"/>
+  <text x="320" y="330" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#0f172a">COLLEGE CAMPUS</text>
+</svg>
