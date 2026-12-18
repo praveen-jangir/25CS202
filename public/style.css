@@ -122,6 +122,12 @@ button.btn-secondary{
   border-color:var(--line-strong);
 }
 button.btn-secondary:hover{background:#f8fafc;border-color:#94a3b8}
+button.btn-danger{
+  background:#fff;
+  color:var(--danger);
+  border-color:#fecaca;
+}
+button.btn-danger:hover{background:#fef2f2;border-color:#f87171}
 button.btn-run{background:var(--accent)}
 button.btn-run:hover{background:var(--accent-dark)}
 button.btn-ghost{
@@ -434,6 +440,21 @@ tr.me{background:#eff6ff;font-weight:600}
 .score{color:var(--brand-dark);font:700 17px var(--font-mono)}
 .login{max-width:400px;margin:56px auto;padding:28px}
 .login-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.section-head h2{margin:0}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.toolbar select{
+  width:auto;
+  max-width:300px;
+  margin:0;
+  padding:7px 10px;
+  border:1px solid var(--line-strong);
+  border-radius:7px;
+  font:inherit;
+  background:#fff;
+  color:var(--ink);
+}
+.row-actions{display:flex;flex-wrap:wrap;gap:6px}
 pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow:auto;font:13px/1.55 var(--font-mono)}
 
 @media (max-width:900px){

@@ -180,6 +180,10 @@ async function handleApi(req, res) {
   } else if (url === '/api/delete') {
     db.tasks = db.tasks.filter(t => t.id !== b.id);
     db.subs = db.subs.filter(s => s.task !== b.id);
+  } else if (url === '/api/delete-sub') {
+    const before = db.subs.length;
+    db.subs = db.subs.filter(s => !(s.user === b.user && s.task === b.task));
+    if (db.subs.length === before) return send({ error: 'Submission not found' }, 404);
   } else if (url === '/api/score') {
     const s = db.subs.find(x => x.user === b.user && x.task === b.task), n = Number(b.score);
     if (!s || !(n >= 0 && n <= 100)) return send({ error: 'Score must be 0–100' }, 400);

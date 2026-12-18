@@ -190,9 +190,18 @@ function editor(t){
   };
   syncGutter();
   runCode();
-  $('.editor-files').oninput=()=>{saveDraft();syncGutter()};
+  const denyClipboard=e=>{
+    e.preventDefault();
+    alert('This action is not allowed');
+  };
+  const editorFiles=$('.editor-files');
+  ['copy','cut','paste','drop','contextmenu'].forEach(ev=>editorFiles.addEventListener(ev,denyClipboard));
+  editorFiles.addEventListener('beforeinput',e=>{
+    if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')e.preventDefault();
+  });
+  editorFiles.oninput=()=>{saveDraft();syncGutter()};
   document.querySelectorAll('.code-file').forEach(ta=>{ta.onscroll=()=>{if(ta.classList.contains('active'))$('#gutter').scrollTop=ta.scrollTop}});
-  $('.editor-files').onkeydown=e=>{
+  editorFiles.onkeydown=e=>{
     if(e.key==='Tab'&&e.target.classList.contains('code-file')){
       e.preventDefault();
       e.target.setRangeText('  ',e.target.selectionStart,e.target.selectionEnd,'end');
@@ -233,18 +242,52 @@ function leaders(){
   main.className='';
   main.innerHTML=`<section><h1>All-time leaderboard</h1><table><thead><tr><th>Rank</th><th>Registration No.</th><th>Tasks done</th><th>Points</th></tr></thead><tbody>${S.board.map(r=>`<tr class="${r.id===S.me.id?'me':''}"><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.done}/${S.tasks.length}</td><td class="score">${r.total}</td></tr>`).join('')}</tbody></table></section>`;
 }
-function admin(){
+function csvCell(v){
+  const s=String(v??'').replace(/\r?\n/g,' ');
+  return /[",]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
+}
+function exportTaskMarks(taskId){
+  const tasks=taskId?S.tasks.map((t,i)=>[t,i+1]).filter(([t])=>t.id===taskId):S.tasks.map((t,i)=>[t,i+1]);
+  if(!tasks.length)return alert('No task selected');
+  const rows=[['Task No.','Task Title','Registration No.','Marks','Tries','Status']];
+  for(const [t,num] of tasks){
+    const byUser=new Map(S.subs.filter(s=>s.task===t.id).map(s=>[s.user,s]));
+    const students=[...S.board].sort((a,b)=>a.name.localeCompare(b.name));
+    for(const stu of students){
+      const s=byUser.get(stu.id);
+      byUser.delete(stu.id);
+      rows.push([num,t.title,stu.name,s?s.score:0,s?s.tries:0,s?'Submitted':'Not submitted']);
+    }
+    for(const s of byUser.values()){
+      rows.push([num,t.title,s.name||s.user,s.score,s.tries,'Submitted']);
+    }
+  }
+  const csv='\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+  a.download=taskId?`task-${tasks[0][1]}-marks.csv`:'all-tasks-marks.csv';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function admin(filterTask=''){
   main.className='';
+  const taskNo=Object.fromEntries(S.tasks.map((t,i)=>[t.id,i+1]));
+  const visibleSubs=S.subs.map((s,i)=>({...s,_idx:i})).filter(s=>!filterTask||s.task===filterTask);
   main.innerHTML=`<section><h1>Upload a task</h1><label>Title<input id="t"></label><label>Instructions<textarea id="d"></textarea></label><label>Checks, one per line: file | text the code must contain | points<textarea id="c">html | <h1 | 50\ncss | color | 50</textarea></label><button id="add">Publish task</button></section>
-  <section><h2>Tasks</h2><table><thead><tr><th>Title</th><th>Action</th></tr></thead><tbody>${S.tasks.map(t=>`<tr><td>${esc(t.title)}</td><td><button data-del="${t.id}" class="btn-secondary">Delete</button></td></tr>`).join('')}</tbody></table></section>
-  <section><h2>Submissions</h2><table><thead><tr><th>Student</th><th>Task</th><th>Score</th><th>Tries</th><th>Review</th></tr></thead><tbody>${S.subs.map((s,i)=>`<tr><td>${esc(s.name)}</td><td>${esc(S.tasks.find(t=>t.id===s.task)?.title)}</td><td class="score">${s.score}</td><td>${s.tries} tries</td><td><button data-view="${i}" class="btn-secondary">View and re-mark</button></td></tr>`).join('')||'<tr><td colspan="5">No submissions yet.</td></tr>'}</tbody></table><div id="view"></div></section>`;
+  <section><h2>Tasks</h2><table><thead><tr><th>#</th><th>Title</th><th>Actions</th></tr></thead><tbody>${S.tasks.map((t,i)=>`<tr><td>${i+1}</td><td>${esc(t.title)}</td><td><div class="row-actions"><button type="button" data-export="${t.id}" class="btn-secondary btn-sm">Export Excel</button><button type="button" data-del="${t.id}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="3">No tasks yet.</td></tr>'}</tbody></table></section>
+  <section><div class="section-head"><h2>Submissions</h2><div class="toolbar"><select id="task-filter" aria-label="Filter by task"><option value="">All tasks</option>${S.tasks.map((t,i)=>`<option value="${t.id}"${filterTask===t.id?' selected':''}>Task ${i+1}: ${esc(t.title)}</option>`).join('')}</select><button type="button" id="export-btn" class="btn-secondary btn-sm">Export Excel</button></div></div><table><thead><tr><th>Task #</th><th>Registration No.</th><th>Task</th><th>Score</th><th>Tries</th><th>Actions</th></tr></thead><tbody>${visibleSubs.map(s=>`<tr><td>${taskNo[s.task]||'—'}</td><td>${esc(s.name)}</td><td>${esc(S.tasks.find(t=>t.id===s.task)?.title)}</td><td class="score">${s.score}</td><td>${s.tries} tries</td><td><div class="row-actions"><button type="button" data-view="${s._idx}" class="btn-secondary btn-sm">View and re-mark</button><button type="button" data-del-sub="${s._idx}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6">No submissions yet.</td></tr>'}</tbody></table><div id="view"></div></section>`;
   on('#add',async()=>{const checks=$('#c').value.split('\n').map(l=>{const p=l.split('|');return {file:p[0].trim().toLowerCase(),points:Number(p.pop()),text:p.slice(1).join('|').trim()}});
     await api('task',{title:$('#t').value,desc:$('#d').value,checks});await load()});
+  on('[data-export]',d=>exportTaskMarks(d.export));
+  on('#export-btn',()=>exportTaskMarks($('#task-filter').value));
+  $('#task-filter').onchange=e=>admin(e.target.value);
   on('[data-del]',async d=>{if(confirm('Delete this task and its scores?')){await api('delete',{id:d.del});await load()}});
+  on('[data-del-sub]',async d=>{const s=S.subs[d.delSub];
+    if(s&&confirm(`Delete submission by ${s.name}?`)){await api('delete-sub',{user:s.user,task:s.task});await load(()=>admin(filterTask))}});
   on('[data-view]',d=>{const s=S.subs[d.view];
     $('#view').innerHTML=`<iframe sandbox="allow-scripts allow-modals"></iframe><pre>${esc(Object.values(s.code).join('\n\n'))}</pre><button id="mark">Change score</button>`;
     $('#view iframe').srcdoc=build(s.code);
-    on('#mark',async()=>{const n=prompt('New score (0–100)',s.score);if(n!==null&&n!==''){await api('score',{user:s.user,task:s.task,score:n});await load()}});
+    on('#mark',async()=>{const n=prompt('New score (0–100)',s.score);if(n!==null&&n!==''){await api('score',{user:s.user,task:s.task,score:n});await load(()=>admin(filterTask))}});
   });
 }
 load();
