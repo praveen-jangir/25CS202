@@ -63,6 +63,9 @@ async function loadDb() {
 async function saveDb(db) {
   const payload = JSON.stringify(db, null, 1);
   if (!isBlobMode()) {
+    if (process.env.VERCEL) {
+      throw Error('Blob storage is not connected (BLOB_READ_WRITE_TOKEN is missing)');
+    }
     fs.writeFileSync(DB_PATH + '.tmp', payload);
     fs.renameSync(DB_PATH + '.tmp', DB_PATH);
     return;

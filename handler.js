@@ -121,23 +121,23 @@ async function handleApi(req, res) {
     : null;
 
   if (url === '/api/login' || url === '/api/register') {
-    const name = String(b.name || '').trim().toLowerCase(), pass = String(b.pass || '');
+    const name = String(b.regNo ?? b.name ?? '').trim().toLowerCase(), pass = String(b.pass || '');
     let u = db.users.find(x => x.name === name);
     if (url === '/api/register') {
-      if (name === 'admin' || !/^[a-z0-9_.-]{3,20}$/.test(name) || pass.length < 6) {
-        return send({ error: 'Name needs 3–20 letters or numbers, password 6 or more characters' }, 400);
+      if (name === 'admin' || !/^[a-z0-9_./-]{2,30}$/.test(name) || pass.length < 6) {
+        return send({ error: 'Registration number needs 2–30 characters (letters, numbers, -, _, ., /), and password needs at least 6 characters' }, 400);
       }
-      if (u) return send({ error: 'That name is taken' }, 400);
+      if (u) return send({ error: 'That registration number is already registered' }, 400);
       u = { id: id(), name, pass: hash(pass) };
       db.users.push(u);
       await saveDb(db);
     } else if (name === 'admin' && process.env.ADMIN_PASSWORD) {
-      if (!sameText(pass, process.env.ADMIN_PASSWORD)) return send({ error: 'Wrong name or password' }, 401);
+      if (!sameText(pass, process.env.ADMIN_PASSWORD)) return send({ error: 'Wrong registration number or password' }, 401);
       u = { id: 'admin', name: 'admin', admin: true };
     } else if (name === 'admin' && process.env.VERCEL) {
       return send({ error: 'ADMIN_PASSWORD environment variable is not configured' }, 500);
     } else if (!u || !okPass(pass, u.pass)) {
-      return send({ error: 'Wrong name or password' }, 401);
+      return send({ error: 'Wrong registration number or password' }, 401);
     }
     const token = signSession(u.id);
     return send({ ok: true }, 200, { 'Set-Cookie': `sid=${token}; Max-Age=604800; ${cookieAttrs}` });

@@ -90,7 +90,7 @@ async function load(view=home){
 function login(){
   main.className='';
   $('#nav').innerHTML='';
-  main.innerHTML=`<section class="login"><h1>Log in to your class</h1><label>Name<input id="n" autocomplete="username"></label><label>Password<input id="p" type="password" autocomplete="current-password"></label><div class="login-actions"><button id="in">Log in</button><button id="reg" class="btn-secondary">Create student account</button></div></section>`;
+  main.innerHTML=`<section class="login"><h1>Log in to your class</h1><label>Registration number<input id="n" autocomplete="username" placeholder="e.g. 25CS001"></label><label>Password<input id="p" type="password" minlength="6" autocomplete="current-password" placeholder="Minimum 6 characters"></label><div class="login-actions"><button id="in">Log in</button><button id="reg" class="btn-secondary">Create student account</button></div></section>`;
   const go=u=>async()=>{await api(u,{name:$('#n').value,pass:$('#p').value});await load()};
   on('#in',go('login'));on('#reg',go('register'));
 }
@@ -231,7 +231,7 @@ function editor(t){
 }
 function leaders(){
   main.className='';
-  main.innerHTML=`<section><h1>All-time leaderboard</h1><table><thead><tr><th>Rank</th><th>Student</th><th>Tasks done</th><th>Points</th></tr></thead><tbody>${S.board.map(r=>`<tr class="${r.id===S.me.id?'me':''}"><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.done}/${S.tasks.length}</td><td class="score">${r.total}</td></tr>`).join('')}</tbody></table></section>`;
+  main.innerHTML=`<section><h1>All-time leaderboard</h1><table><thead><tr><th>Rank</th><th>Registration No.</th><th>Tasks done</th><th>Points</th></tr></thead><tbody>${S.board.map(r=>`<tr class="${r.id===S.me.id?'me':''}"><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.done}/${S.tasks.length}</td><td class="score">${r.total}</td></tr>`).join('')}</tbody></table></section>`;
 }
 function admin(){
   main.className='';
