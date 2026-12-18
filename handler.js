@@ -174,10 +174,18 @@ async function handleApi(req, res) {
 
   if (!me.admin) return send({ error: 'Teacher only' }, 403);
 
-  if (url === '/api/task') {
+  if (url === '/api/task' || url === '/api/edit-task') {
+    const title = String(b.title || '').trim();
+    const desc = String(b.desc || '');
     const checks = (b.checks || []).filter(c => ['html', 'css', 'js'].includes(c.file) && c.text && c.points > 0);
-    if (!b.title || !checks.length) return send({ error: 'Add a title and at least one valid check' }, 400);
-    db.tasks.push({ id: id(), title: String(b.title), desc: String(b.desc || ''), checks });
+    if (!title || !checks.length) return send({ error: 'Add a title and at least one valid check' }, 400);
+    if (url === '/api/task') {
+      db.tasks.push({ id: id(), title, desc, checks });
+    } else {
+      const task = db.tasks.find(t => t.id === b.id);
+      if (!task) return send({ error: 'Task not found' }, 404);
+      Object.assign(task, { title, desc, checks });
+    }
   } else if (url === '/api/delete') {
     db.tasks = db.tasks.filter(t => t.id !== b.id);
     db.subs = db.subs.filter(s => s.task !== b.id);

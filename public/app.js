@@ -428,14 +428,16 @@ function exportTaskMarks(taskId){
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
-function admin(filterTask='',editMatId=''){
+function admin(filterTask='',editMatId='',editTaskId=''){
   main.className='';
   const taskNo=Object.fromEntries(S.tasks.map((t,i)=>[t.id,i+1]));
   const visibleSubs=S.subs.map((s,i)=>({...s,_idx:i})).filter(s=>!filterTask||s.task===filterTask);
   const mats=S.materials||[];
   const editingMat=editMatId?mats.find(m=>m.id===editMatId):null;
-  main.innerHTML=`<section><h1>Upload a task</h1><label>Title<input id="t"></label><label>Instructions<textarea id="d"></textarea></label><label>Checks, one per line: file | text the code must contain | points<textarea id="c">html | <h1 | 50\ncss | color | 50</textarea></label><button id="add">Publish task</button></section>
-  <section><h2>Tasks</h2><table><thead><tr><th>#</th><th>Title</th><th>Actions</th></tr></thead><tbody>${S.tasks.map((t,i)=>`<tr><td>${i+1}</td><td>${esc(t.title)}</td><td><div class="row-actions"><button type="button" data-export="${t.id}" class="btn-secondary btn-sm">Export Excel</button><button type="button" data-del="${t.id}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="3">No tasks yet.</td></tr>'}</tbody></table></section>
+  const editingTask=editTaskId?S.tasks.find(t=>t.id===editTaskId):null;
+  const taskChecksText=editingTask?(editingTask.checks||[]).map(c=>`${c.file} | ${c.text} | ${c.points}`).join('\n'):'html | <h1 | 50\ncss | color | 50';
+  main.innerHTML=`<section><h1>${editingTask?'Edit task':'Upload a task'}</h1><label>Title<input id="t" value="${esc(editingTask?.title||'')}"></label><label>Instructions<textarea id="d">${esc(editingTask?.desc||'')}</textarea></label><label>Checks, one per line: file | text the code must contain | points<textarea id="c">${esc(taskChecksText)}</textarea></label><div class="row-actions"><button type="button" id="add">${editingTask?'Save task changes':'Publish task'}</button>${editingTask?'<button type="button" id="t-cancel" class="btn-secondary">Cancel edit</button>':''}</div></section>
+  <section><h2>Tasks</h2><table><thead><tr><th>#</th><th>Title</th><th>Actions</th></tr></thead><tbody>${S.tasks.map((t,i)=>`<tr><td>${i+1}</td><td>${esc(t.title)}</td><td><div class="row-actions"><button type="button" data-edit-task="${t.id}" class="btn-secondary btn-sm">Edit</button><button type="button" data-export="${t.id}" class="btn-secondary btn-sm">Export Excel</button><button type="button" data-del="${t.id}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="3">No tasks yet.</td></tr>'}</tbody></table></section>
   <section><h2>${editingMat?'Edit study material':'Study materials'}</h2>
     <div class="form-row">
       <label>Title<input id="mt" value="${esc(editingMat?.title||'')}" placeholder="e.g. HTML5 Semantic Tags Guide"></label>
@@ -448,26 +450,31 @@ function admin(filterTask='',editMatId=''){
   </section>
   <section><div class="section-head"><h2>Submissions</h2><div class="toolbar"><select id="task-filter" aria-label="Filter by task"><option value="">All tasks</option>${S.tasks.map((t,i)=>`<option value="${t.id}"${filterTask===t.id?' selected':''}>Task ${i+1}: ${esc(t.title)}</option>`).join('')}</select><button type="button" id="export-btn" class="btn-secondary btn-sm">Export Excel</button></div></div><table><thead><tr><th>Task #</th><th>Registration No.</th><th>Task</th><th>Score</th><th>Tries</th><th>Actions</th></tr></thead><tbody>${visibleSubs.map(s=>`<tr><td>${taskNo[s.task]||'—'}</td><td>${esc(s.name)}</td><td>${esc(S.tasks.find(t=>t.id===s.task)?.title)}</td><td class="score">${s.score}</td><td>${s.tries} tries</td><td><div class="row-actions"><button type="button" data-view="${s._idx}" class="btn-secondary btn-sm">View and re-mark</button><button type="button" data-del-sub="${s._idx}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6">No submissions yet.</td></tr>'}</tbody></table><div id="view"></div></section>`;
   on('#add',async()=>{const checks=$('#c').value.split('\n').map(l=>{const p=l.split('|');return {file:p[0].trim().toLowerCase(),points:Number(p.pop()),text:p.slice(1).join('|').trim()}});
-    await api('task',{title:$('#t').value,desc:$('#d').value,checks});await load()});
+    const payload={title:$('#t').value,desc:$('#d').value,checks};
+    if(editingTask)await api('edit-task',{id:editingTask.id,...payload});
+    else await api('task',payload);
+    await load(()=>admin(filterTask,editMatId))});
+  on('#t-cancel',()=>admin(filterTask,editMatId));
+  on('[data-edit-task]',d=>{admin(filterTask,editMatId,d.editTask);window.scrollTo({top:0,behavior:'smooth'})});
   on('#m-save',async()=>{
     const body={title:$('#mt').value,topic:$('#mp').value,url:$('#mu').value,notes:$('#mn').value};
     if(editingMat)await api('edit-material',{id:editingMat.id,...body});
     else await api('material',body);
-    await load(()=>admin(filterTask));
+    await load(()=>admin(filterTask,'',editTaskId));
   });
-  on('#m-cancel',()=>admin(filterTask));
-  on('[data-edit-mat]',d=>admin(filterTask,d.editMat));
-  on('[data-del-mat]',async d=>{if(confirm('Delete this study material?')){await api('delete-material',{id:d.delMat});await load(()=>admin(filterTask))}});
+  on('#m-cancel',()=>admin(filterTask,'',editTaskId));
+  on('[data-edit-mat]',d=>admin(filterTask,d.editMat,editTaskId));
+  on('[data-del-mat]',async d=>{if(confirm('Delete this study material?')){await api('delete-material',{id:d.delMat});await load(()=>admin(filterTask,editMatId===d.delMat?'':editMatId,editTaskId))}});
   on('[data-export]',d=>exportTaskMarks(d.export));
   on('#export-btn',()=>exportTaskMarks($('#task-filter').value));
-  $('#task-filter').onchange=e=>admin(e.target.value,editMatId);
-  on('[data-del]',async d=>{if(confirm('Delete this task and its scores?')){await api('delete',{id:d.del});await load()}});
+  $('#task-filter').onchange=e=>admin(e.target.value,editMatId,editTaskId);
+  on('[data-del]',async d=>{if(confirm('Delete this task and its scores?')){await api('delete',{id:d.del});await load(()=>admin(filterTask===d.del?'':filterTask,editMatId,editTaskId===d.del?'':editTaskId))}});
   on('[data-del-sub]',async d=>{const s=S.subs[d.delSub];
-    if(s&&confirm(`Delete submission by ${s.name}?`)){await api('delete-sub',{user:s.user,task:s.task});await load(()=>admin(filterTask))}});
+    if(s&&confirm(`Delete submission by ${s.name}?`)){await api('delete-sub',{user:s.user,task:s.task});await load(()=>admin(filterTask,editMatId,editTaskId))}});
   on('[data-view]',d=>{const s=S.subs[d.view];
     $('#view').innerHTML=`<iframe sandbox="allow-scripts allow-modals"></iframe><pre>${esc(Object.values(s.code).join('\n\n'))}</pre><button id="mark">Change score</button>`;
     $('#view iframe').srcdoc=build(s.code);
-    on('#mark',async()=>{const n=prompt('New score (0–100)',s.score);if(n!==null&&n!==''){await api('score',{user:s.user,task:s.task,score:n});await load(()=>admin(filterTask))}});
+    on('#mark',async()=>{const n=prompt('New score (0–100)',s.score);if(n!==null&&n!==''){await api('score',{user:s.user,task:s.task,score:n});await load(()=>admin(filterTask,editMatId,editTaskId))}});
   });
 }
 load();
