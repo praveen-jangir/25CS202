@@ -5,12 +5,14 @@ const crypto = require('crypto');
 const { handleApi, hash } = require('./handler');
 const { loadDb, saveDb, isBlobMode } = require('./storage');
 
+
 const PORT = process.env.PORT || 3000;
 const files = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css']
 };
+
 
 async function start() {
   let adminInfo = process.env.ADMIN_PASSWORD || '';
@@ -22,6 +24,7 @@ async function start() {
     await saveDb(db);
   }
 
+  
   http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     if (url.startsWith('/api/')) {
@@ -33,6 +36,7 @@ async function start() {
         }
       });
     }
+    
     const f = files[url];
     if (!f) {
       res.writeHead(404);
