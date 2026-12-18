@@ -113,8 +113,8 @@ window.addEventListener('keydown',e=>{
 async function load(view=home){
   leaveEditor(view!==editor);
   try{S=await api('state')}catch{return login()}
-  $('#nav').innerHTML=`<span class="user-pill">${esc(S.me.name)}</span><button id="home">${S.me.admin?'Teacher panel':'My tasks'}</button><button id="rank">Leaderboard</button><button id="out">Log out</button>`;
-  on('#home',()=>load());on('#rank',()=>load(leaders));
+  $('#nav').innerHTML=`<span class="user-pill">${esc(S.me.name)}</span><button id="home">${S.me.admin?'Teacher panel':'My tasks'}</button><button id="study">Study materials</button><button id="rank">Leaderboard</button><button id="out">Log out</button>`;
+  on('#home',()=>load());on('#study',()=>load(materials));on('#rank',()=>load(leaders));
   on('#out',async()=>{leaveEditor(true);await api('logout',{});login()});
   view();
 }
@@ -375,6 +375,28 @@ function editor(t,fsAttempt=null){
     res.innerHTML=`Score <span class="badge ${r.score===100?'ok':(hasSyn?'err':'')}">${r.score}/100</span> · Best <b>${r.best}/100</b>.${syn}${miss||(!hasSyn?' Every check passed.':'')}`;
   });
 }
+function materials(topic='All',query=''){
+  main.className='';
+  const list=S.materials||[];
+  const topics=['All',...new Set(list.map(m=>m.topic||'General'))];
+  const q=query.trim().toLowerCase();
+  const filtered=list.filter(m=>(topic==='All'||(m.topic||'General')===topic)&&(!q||`${m.title} ${m.topic} ${m.notes}`.toLowerCase().includes(q)));
+  main.innerHTML=`<section>
+    <div class="section-head"><h1>Study materials</h1></div>
+    <div class="mat-controls">
+      <div class="mat-pills">${topics.map(tp=>`<button type="button" class="pill-btn${tp===topic?' active':''}" data-topic="${esc(tp)}">${esc(tp)}</button>`).join('')}</div>
+      <input id="mat-q" type="search" placeholder="Search materials..." value="${esc(query)}">
+    </div>
+    ${filtered.length?`<div class="mat-grid">${filtered.map(m=>`<section class="mat-card"><div class="mat-card-head"><h2>${esc(m.title)}</h2><span class="badge">${esc(m.topic||'General')}</span></div>${m.notes?`<p class="mat-notes">${esc(m.notes)}</p>`:''}${m.url?`<a class="mat-link" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Open resource ↗</a>`:''}</section>`).join('')}</div>`:`<p>No study materials match your filter yet.</p>`}
+  </section>`;
+  on('[data-topic]',d=>materials(d.topic,$('#mat-q').value));
+  $('#mat-q').oninput=e=>{
+    const pos=e.target.selectionStart;
+    materials(topic,e.target.value);
+    const inp=$('#mat-q');
+    if(inp){inp.focus();inp.setSelectionRange(pos,pos)}
+  };
+}
 function leaders(){
   main.className='';
   main.innerHTML=`<section><h1>All-time leaderboard</h1><table><thead><tr><th>Rank</th><th>Registration No.</th><th>Tasks done</th><th>Points</th></tr></thead><tbody>${S.board.map(r=>`<tr class="${r.id===S.me.id?'me':''}"><td>#${r.rank}</td><td>${esc(r.name)}</td><td>${r.done}/${S.tasks.length}</td><td class="score">${r.total}</td></tr>`).join('')}</tbody></table></section>`;
@@ -406,18 +428,39 @@ function exportTaskMarks(taskId){
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
-function admin(filterTask=''){
+function admin(filterTask='',editMatId=''){
   main.className='';
   const taskNo=Object.fromEntries(S.tasks.map((t,i)=>[t.id,i+1]));
   const visibleSubs=S.subs.map((s,i)=>({...s,_idx:i})).filter(s=>!filterTask||s.task===filterTask);
+  const mats=S.materials||[];
+  const editingMat=editMatId?mats.find(m=>m.id===editMatId):null;
   main.innerHTML=`<section><h1>Upload a task</h1><label>Title<input id="t"></label><label>Instructions<textarea id="d"></textarea></label><label>Checks, one per line: file | text the code must contain | points<textarea id="c">html | <h1 | 50\ncss | color | 50</textarea></label><button id="add">Publish task</button></section>
   <section><h2>Tasks</h2><table><thead><tr><th>#</th><th>Title</th><th>Actions</th></tr></thead><tbody>${S.tasks.map((t,i)=>`<tr><td>${i+1}</td><td>${esc(t.title)}</td><td><div class="row-actions"><button type="button" data-export="${t.id}" class="btn-secondary btn-sm">Export Excel</button><button type="button" data-del="${t.id}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="3">No tasks yet.</td></tr>'}</tbody></table></section>
+  <section><h2>${editingMat?'Edit study material':'Study materials'}</h2>
+    <div class="form-row">
+      <label>Title<input id="mt" value="${esc(editingMat?.title||'')}" placeholder="e.g. HTML5 Semantic Tags Guide"></label>
+      <label>Topic<input id="mp" value="${esc(editingMat?.topic||'HTML')}" placeholder="HTML, CSS, JavaScript..."></label>
+    </div>
+    <label>Resource link (optional URL)<input id="mu" value="${esc(editingMat?.url||'')}" placeholder="https://..."></label>
+    <label>Notes / Examples<textarea id="mn" placeholder="Write key concepts, syntax notes, or examples for students...">${esc(editingMat?.notes||'')}</textarea></label>
+    <div class="row-actions"><button type="button" id="m-save">${editingMat?'Save changes':'Add study material'}</button>${editingMat?'<button type="button" id="m-cancel" class="btn-secondary">Cancel edit</button>':''}</div>
+    <table style="margin-top:16px"><thead><tr><th>Topic</th><th>Title</th><th>Link</th><th>Actions</th></tr></thead><tbody>${mats.map(m=>`<tr><td><span class="badge">${esc(m.topic||'General')}</span></td><td><b>${esc(m.title)}</b></td><td>${m.url?`<a class="mat-link" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`:'Notes only'}</td><td><div class="row-actions"><button type="button" data-edit-mat="${m.id}" class="btn-secondary btn-sm">Edit</button><button type="button" data-del-mat="${m.id}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="4">No study materials added yet.</td></tr>'}</tbody></table>
+  </section>
   <section><div class="section-head"><h2>Submissions</h2><div class="toolbar"><select id="task-filter" aria-label="Filter by task"><option value="">All tasks</option>${S.tasks.map((t,i)=>`<option value="${t.id}"${filterTask===t.id?' selected':''}>Task ${i+1}: ${esc(t.title)}</option>`).join('')}</select><button type="button" id="export-btn" class="btn-secondary btn-sm">Export Excel</button></div></div><table><thead><tr><th>Task #</th><th>Registration No.</th><th>Task</th><th>Score</th><th>Tries</th><th>Actions</th></tr></thead><tbody>${visibleSubs.map(s=>`<tr><td>${taskNo[s.task]||'—'}</td><td>${esc(s.name)}</td><td>${esc(S.tasks.find(t=>t.id===s.task)?.title)}</td><td class="score">${s.score}</td><td>${s.tries} tries</td><td><div class="row-actions"><button type="button" data-view="${s._idx}" class="btn-secondary btn-sm">View and re-mark</button><button type="button" data-del-sub="${s._idx}" class="btn-danger btn-sm">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6">No submissions yet.</td></tr>'}</tbody></table><div id="view"></div></section>`;
   on('#add',async()=>{const checks=$('#c').value.split('\n').map(l=>{const p=l.split('|');return {file:p[0].trim().toLowerCase(),points:Number(p.pop()),text:p.slice(1).join('|').trim()}});
     await api('task',{title:$('#t').value,desc:$('#d').value,checks});await load()});
+  on('#m-save',async()=>{
+    const body={title:$('#mt').value,topic:$('#mp').value,url:$('#mu').value,notes:$('#mn').value};
+    if(editingMat)await api('edit-material',{id:editingMat.id,...body});
+    else await api('material',body);
+    await load(()=>admin(filterTask));
+  });
+  on('#m-cancel',()=>admin(filterTask));
+  on('[data-edit-mat]',d=>admin(filterTask,d.editMat));
+  on('[data-del-mat]',async d=>{if(confirm('Delete this study material?')){await api('delete-material',{id:d.delMat});await load(()=>admin(filterTask))}});
   on('[data-export]',d=>exportTaskMarks(d.export));
   on('#export-btn',()=>exportTaskMarks($('#task-filter').value));
-  $('#task-filter').onchange=e=>admin(e.target.value);
+  $('#task-filter').onchange=e=>admin(e.target.value,editMatId);
   on('[data-del]',async d=>{if(confirm('Delete this task and its scores?')){await api('delete',{id:d.del});await load()}});
   on('[data-del-sub]',async d=>{const s=S.subs[d.delSub];
     if(s&&confirm(`Delete submission by ${s.name}?`)){await api('delete-sub',{user:s.user,task:s.task});await load(()=>admin(filterTask))}});

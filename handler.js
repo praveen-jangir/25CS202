@@ -151,7 +151,8 @@ async function handleApi(req, res) {
       me: { id: me.id, name: me.name, admin: !!me.admin },
       board: board(db),
       tasks: db.tasks.map(t => (me.admin ? t : { id: t.id, title: t.title, desc: t.desc })),
-      subs: db.subs.filter(s => me.admin || s.user === me.id).map(s => ({ ...s, name: names[s.user] }))
+      subs: db.subs.filter(s => me.admin || s.user === me.id).map(s => ({ ...s, name: names[s.user] })),
+      materials: db.materials || []
     });
   }
 
@@ -189,6 +190,30 @@ async function handleApi(req, res) {
     if (!s || !(n >= 0 && n <= 100)) return send({ error: 'Score must be 0–100' }, 400);
     s.score = n;
     s.locked = true;
+  } else if (url === '/api/material' || url === '/api/edit-material') {
+    const title = String(b.title || '').trim();
+    const topic = String(b.topic || 'General').trim() || 'General';
+    const notes = String(b.notes || '').trim();
+    const rawUrl = String(b.url || '').trim();
+    if (rawUrl && !/^https?:\/\/\S+$/i.test(rawUrl)) {
+      return send({ error: 'Resource link must start with http:// or https://' }, 400);
+    }
+    if (!title || (!notes && !rawUrl)) {
+      return send({ error: 'Add a title and either study notes or a resource link' }, 400);
+    }
+    if (!Array.isArray(db.materials)) db.materials = [];
+    if (url === '/api/material') {
+      db.materials.unshift({ id: id(), title, topic, url: rawUrl, notes, at: Date.now() });
+    } else {
+      const m = db.materials.find(x => x.id === b.id);
+      if (!m) return send({ error: 'Study material not found' }, 404);
+      Object.assign(m, { title, topic, url: rawUrl, notes, at: Date.now() });
+    }
+  } else if (url === '/api/delete-material') {
+    if (!Array.isArray(db.materials)) db.materials = [];
+    const before = db.materials.length;
+    db.materials = db.materials.filter(m => m.id !== b.id);
+    if (db.materials.length === before) return send({ error: 'Study material not found' }, 404);
   } else {
     return send({ error: 'Not found' }, 404);
   }

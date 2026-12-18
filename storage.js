@@ -22,7 +22,8 @@ function defaultDb() {
         ]
       }
     ],
-    subs: []
+    subs: [],
+    materials: []
   };
 }
 
