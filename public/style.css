@@ -500,6 +500,7 @@ th{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 tbody tr:hover{background:#f8fafc}
 tr.me{background:#eff6ff;font-weight:600}
 .score{color:var(--brand-dark);font:700 17px var(--font-mono)}
+.muted-sub{font-size:13px;color:var(--muted);margin-top:2px;font-weight:400}
 .login{max-width:400px;margin:56px auto;padding:28px}
 .login-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}

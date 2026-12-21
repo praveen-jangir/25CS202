@@ -113,8 +113,8 @@ window.addEventListener('keydown',e=>{
 async function load(view=home){
   leaveEditor(view!==editor);
   try{S=await api('state')}catch{return login()}
-  $('#nav').innerHTML=`<span class="user-pill">${esc(S.me.name)}</span><button id="home">${S.me.admin?'Teacher panel':'My tasks'}</button><button id="study">Study materials</button><button id="rank">Leaderboard</button><button id="out">Log out</button>`;
-  on('#home',()=>load());on('#study',()=>load(materials));on('#rank',()=>load(leaders));
+  $('#nav').innerHTML=`<span class="user-pill">${esc(S.me.name)}</span><button id="home">${S.me.admin?'Teacher panel':'My tasks'}</button><button id="practice">Practice</button><button id="study">Study materials</button><button id="rank">Leaderboard</button><button id="out">Log out</button>`;
+  on('#home',()=>load());on('#practice',()=>load(practice));on('#study',()=>load(materials));on('#rank',()=>load(leaders));
   on('#out',async()=>{leaveEditor(true);await api('logout',{});login()});
   view();
 }
@@ -139,12 +139,88 @@ function home(){
     editor(task,fsAttempt);
   });
 }
-function editor(t,fsAttempt=null){
+const SCRATCHPAD_TASK={id:'practice-scratchpad',title:'Blank scratchpad',desc:'Write and run HTML, CSS, and JavaScript freely in exam mode. Your code is saved locally and does not affect your score.'};
+const practiceKey=()=>`practice:${S.me.id}`;
+function loadPracticeTasks(){
+  try{
+    const list=JSON.parse(localStorage.getItem(practiceKey())||'[]');
+    return Array.isArray(list)?list:[];
+  }catch{return []}
+}
+function savePracticeTasks(list){
+  localStorage.setItem(practiceKey(),JSON.stringify(list));
+}
+function practice(){
+  leaveEditor(true);
+  main.className='';
+  const list=loadPracticeTasks();
+  main.innerHTML=`<section>
+    <div class="section-head">
+      <h1>Practice &amp; Sandbox</h1>
+      <button type="button" id="open-scratch" class="btn-secondary">Open blank scratchpad</button>
+    </div>
+    <p class="task-desc" style="margin-bottom:14px">Create your own practice task or open a blank scratchpad. The code editor opens in exam mode (full screen required, copy/paste blocked) and saves locally without affecting your grades.</p>
+    <label>Task title<input id="pt" placeholder="e.g. Build a college event card"></label>
+    <label>Instructions / notes (optional)<textarea id="pd" placeholder="Describe what you want to build..."></textarea></label>
+    <div class="row-actions"><button type="button" id="p-create">Create task &amp; open editor</button></div>
+  </section>
+  <section>
+    <h2>Your practice tasks</h2>
+    <table>
+      <thead><tr><th>Task</th><th>Updated</th><th>Actions</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>${esc(SCRATCHPAD_TASK.title)}</b><div class="muted-sub">Quick blank HTML/CSS/JS editor</div></td>
+          <td>—</td>
+          <td><div class="row-actions"><button type="button" id="open-scratch-row">Open</button></div></td>
+        </tr>
+        ${list.map(t=>`<tr>
+          <td><b>${esc(t.title)}</b>${t.desc?`<div class="muted-sub">${esc(t.desc.length>90?t.desc.slice(0,90)+'…':t.desc)}</div>`:''}</td>
+          <td>${t.at?new Date(t.at).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—'}</td>
+          <td><div class="row-actions"><button type="button" data-open-practice="${esc(t.id)}">Open</button><button type="button" data-del-practice="${esc(t.id)}" class="btn-danger btn-sm">Delete</button></div></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </section>`;
+  const openPracticeTask=task=>{
+    const fsAttempt=requestFs();
+    editor(task,fsAttempt,{practice:true});
+  };
+  on('#open-scratch',()=>openPracticeTask(SCRATCHPAD_TASK));
+  on('#open-scratch-row',()=>openPracticeTask(SCRATCHPAD_TASK));
+  on('#p-create',()=>{
+    const title=$('#pt').value.trim();
+    const desc=$('#pd').value.trim();
+    if(!title)return alert('Please enter a task title');
+    const task={
+      id:'p_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8),
+      title,
+      desc:desc||'Write HTML, CSS, and JavaScript below. Click Run to preview your output.',
+      at:Date.now()
+    };
+    const next=[task,...loadPracticeTasks()];
+    savePracticeTasks(next);
+    openPracticeTask(task);
+  });
+  on('[data-open-practice]',d=>{
+    const task=loadPracticeTasks().find(x=>x.id===d.openPractice);
+    if(task)openPracticeTask(task);
+  });
+  on('[data-del-practice]',d=>{
+    const id=d.delPractice;
+    if(!confirm('Delete this practice task and its saved code?'))return;
+    savePracticeTasks(loadPracticeTasks().filter(x=>x.id!==id));
+    localStorage.removeItem(`draft:${S.me.id}:${id}`);
+    practice();
+  });
+}
+function editor(t,fsAttempt=null,opts={}){
   leaveEditor(false);
+  const isPractice=Boolean(opts.practice);
   const key=`draft:${S.me.id}:${t.id}`;
   const starter={html:'<!doctype html>\n<html>\n<head>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n\n  <script src="script.js"><\/script>\n</body>\n</html>',css:'',js:''};
   const files=[['html','index.html'],['css','style.css'],['js','script.js']];
-  const sub=S.subs.find(x=>x.task===t.id);
+  const sub=isPractice?null:S.subs.find(x=>x.task===t.id);
   const code=JSON.parse(localStorage.getItem(key)||'null')||sub?.code||starter;
   main.className='wide';
   main.innerHTML=`<div class="work">
@@ -153,8 +229,8 @@ function editor(t,fsAttempt=null){
         <div class="task-head">
           <h1>${esc(t.title)}</h1>
           <div class="task-meta">
-            ${sub?`<span class="badge ${sub.score===100?'ok':''}">Best ${sub.score}/100</span>`:''}
-            <button type="button" id="back" class="btn-ghost">← Tasks</button>
+            ${isPractice?'<span class="badge">Practice</span>':(sub?`<span class="badge ${sub.score===100?'ok':''}">Best ${sub.score}/100</span>`:'')}
+            <button type="button" id="back" class="btn-ghost">${isPractice?'← Practice':'← Tasks'}</button>
           </div>
         </div>
         <p class="task-desc">${esc(t.desc)}</p>
@@ -180,7 +256,7 @@ function editor(t,fsAttempt=null){
         <div class="fs-card">
           <div id="fs-sec" class="fs-timer">40</div>
           <h2 id="fs-title">Full Screen Required</h2>
-          <p>Please return to full screen within <b><span id="fs-sec-text">40</span> seconds</b>, otherwise your task will be automatically submitted.</p>
+          <p>Please return to full screen within <b><span id="fs-sec-text">40</span> seconds</b>, otherwise your ${isPractice?'practice session will be saved and closed':'task will be automatically submitted'}.</p>
           <button type="button" id="fs-enter">Enter Full Screen</button>
         </div>
       </div>
@@ -205,7 +281,7 @@ function editor(t,fsAttempt=null){
         <div class="editor-actions">
           <div class="editor-btns">
             <button type="button" id="run" class="btn-run">▶ Run</button>
-            <button type="button" id="send">Submit for score</button>
+            ${isPractice?'<button type="button" id="save-practice">Save progress</button>':'<button type="button" id="send">Submit for score</button>'}
           </div>
         </div>
         <p id="res"></p>
@@ -213,7 +289,15 @@ function editor(t,fsAttempt=null){
     </section>
   </div>`;
   const read=()=>({html:$('#html').value,css:$('#css').value,js:$('#js').value});
-  const saveDraft=()=>localStorage.setItem(key,JSON.stringify(read()));
+  const saveDraft=()=>{
+    localStorage.setItem(key,JSON.stringify(read()));
+  };
+  const touchPractice=()=>{
+    if(!isPractice||t.id===SCRATCHPAD_TASK.id)return;
+    const list=loadPracticeTasks();
+    const item=list.find(x=>x.id===t.id);
+    if(item){item.at=Date.now();savePracticeTasks(list)}
+  };
   const activeTa=()=>$('.code-file.active');
   const syncGutter=()=>{
     const ta=activeTa(), g=$('#gutter');
@@ -252,6 +336,13 @@ function editor(t,fsAttempt=null){
     if(autoSubmitted||destroyed)return;
     autoSubmitted=true;
     leaveEditor(true);
+    if(isPractice){
+      saveDraft();
+      touchPractice();
+      alert('Time expired! You did not return to full screen within 40 seconds, so your practice session was closed and your code was saved locally.');
+      await load(practice);
+      return;
+    }
     try{
       const r=await api('submit',{task:t.id,...read()});
       alert(`Time expired! You did not return to full screen within 40 seconds, so your task was automatically submitted.\nScore: ${r.score}/100 (Best: ${r.best}/100)`);
@@ -328,7 +419,7 @@ function editor(t,fsAttempt=null){
     $('#img-panel').classList.toggle('active',isImg);
     if(!isImg){syncGutter();$('#'+tab).focus()}
   };
-  on('#back',()=>{leaveEditor(true);load()});
+  on('#back',()=>{leaveEditor(true);load(isPractice?practice:home)});
   on('[data-tab]',d=>switchTab(d.tab));
   on('[data-ins-html]',d=>{
     const img=DUMMY_IMAGES.find(x=>x.file===d.insHtml);
@@ -365,15 +456,25 @@ function editor(t,fsAttempt=null){
   on('#modal-backdrop',closeModal);
   on('#modal-run',runCode);
   on('#run',()=>{runCode();openModal()});
-  on('#send',async()=>{
-    const r=await api('submit',{task:t.id,...read()});
-    const res=$('#res');
-    const hasSyn=Boolean(r.syntaxErrors&&r.syntaxErrors.length);
-    res.className=hasSyn?'fail':(r.missed.length?'':'pass');
-    const syn=hasSyn?` Syntax errors: ${esc(r.syntaxErrors.join(' | '))}.`:'';
-    const miss=r.missed.length?` Still missing: ${esc(r.missed.join(', '))}.`:'';
-    res.innerHTML=`Score <span class="badge ${r.score===100?'ok':(hasSyn?'err':'')}">${r.score}/100</span> · Best <b>${r.best}/100</b>.${syn}${miss||(!hasSyn?' Every check passed.':'')}`;
-  });
+  if(isPractice){
+    on('#save-practice',()=>{
+      saveDraft();
+      touchPractice();
+      const res=$('#res');
+      res.className='pass';
+      res.innerHTML=`Saved locally at <b>${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</b>. Practice code is not graded.`;
+    });
+  }else{
+    on('#send',async()=>{
+      const r=await api('submit',{task:t.id,...read()});
+      const res=$('#res');
+      const hasSyn=Boolean(r.syntaxErrors&&r.syntaxErrors.length);
+      res.className=hasSyn?'fail':(r.missed.length?'':'pass');
+      const syn=hasSyn?` Syntax errors: ${esc(r.syntaxErrors.join(' | '))}.`:'';
+      const miss=r.missed.length?` Still missing: ${esc(r.missed.join(', '))}.`:'';
+      res.innerHTML=`Score <span class="badge ${r.score===100?'ok':(hasSyn?'err':'')}">${r.score}/100</span> · Best <b>${r.best}/100</b>.${syn}${miss||(!hasSyn?' Every check passed.':'')}`;
+    });
+  }
 }
 function materials(topic='All',query=''){
   main.className='';
