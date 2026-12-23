@@ -5,8 +5,94 @@ const DUMMY_IMAGES=[
   {file:'lab.svg',label:'Computer Lab',alt:'Computer laboratory workstations'},
   {file:'library.svg',label:'Library',alt:'College central library bookshelves'},
   {file:'student.svg',label:'Student Avatar',alt:'Student profile avatar'},
-  {file:'banner.svg',label:'Dept Banner',alt:'Department hero banner'}
+  {file:'banner.svg',label:'Dept Banner',alt:'Department hero banner'},
+  {file:'vignan-university.png',label:"Vignan's University Logo",alt:"Vignan's Foundation for Science, Technology & Research logo",contain:true},
+  {file:'vignan-logo.jpg',label:'Vignan Logo',alt:'Vignan Engineering, Pharmacy, Schools logo',contain:true},
+  {file:'vignan-banner.png',label:"Vignan's Banner",alt:"Vignan's University horizontal banner logo",contain:true}
 ];
+const MAX_UPLOAD_BYTES=5*1024*1024;
+const INLINE_UPLOAD_LIMIT=300*1024;
+const ALLOWED_IMG_EXT={
+  'image/png':'png',
+  'image/jpeg':'jpg',
+  'image/webp':'webp',
+  'image/gif':'gif',
+  'image/svg+xml':'svg'
+};
+const escRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const userImagesKey=()=>S?.me?.id?`images:${S.me.id}`:'images:anon';
+function loadUserImages(){
+  try{
+    const list=JSON.parse(localStorage.getItem(userImagesKey())||'[]');
+    return Array.isArray(list)?list.filter(x=>x&&x.file&&typeof x.dataUrl==='string'&&x.dataUrl.startsWith('data:image/')):[];
+  }catch{return []}
+}
+function saveUserImages(list){
+  try{
+    localStorage.setItem(userImagesKey(),JSON.stringify(list));
+    return true;
+  }catch{
+    alert('Browser storage is full. Please delete some uploaded images and try again.');
+    return false;
+  }
+}
+function sanitizeImageFile(rawName,mime,taken){
+  const extFromType=ALLOWED_IMG_EXT[mime]||'';
+  const dot=rawName.lastIndexOf('.');
+  let base=(dot>0?rawName.slice(0,dot):rawName).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'')||'image';
+  if(base.length>36)base=base.slice(0,36).replace(/-+$/g,'')||'image';
+  let ext=(dot>0?rawName.slice(dot+1).toLowerCase():extFromType).replace('jpeg','jpg');
+  if(!['png','jpg','webp','gif','svg'].includes(ext))ext=extFromType||'png';
+  let file=`${base}.${ext}`, n=2;
+  while(taken.has(file.toLowerCase())){file=`${base}-${n++}.${ext}`}
+  return file;
+}
+function readFileAsDataUrl(file){
+  return new Promise((resolve,reject)=>{
+    const fr=new FileReader();
+    fr.onload=()=>resolve(String(fr.result||''));
+    fr.onerror=()=>reject(Error(`Could not read ${file.name}`));
+    fr.readAsDataURL(file);
+  });
+}
+function compressImageDataUrl(dataUrl,mime){
+  return new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>{
+      const maxDim=1200;
+      let {width:w,height:h}=img;
+      if(!w||!h){resolve(dataUrl);return}
+      const scale=Math.min(1,maxDim/Math.max(w,h));
+      w=Math.max(1,Math.round(w*scale));
+      h=Math.max(1,Math.round(h*scale));
+      const canvas=document.createElement('canvas');
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d');
+      if(!ctx){resolve(dataUrl);return}
+      ctx.drawImage(img,0,0,w,h);
+      const outType=mime==='image/png'?'image/webp':'image/jpeg';
+      const compressed=canvas.toDataURL(outType,0.82);
+      resolve(compressed.length<dataUrl.length?compressed:dataUrl);
+    };
+    img.onerror=()=>resolve(dataUrl);
+    img.src=dataUrl;
+  });
+}
+async function processUploadedImage(file,taken){
+  if(!file||!ALLOWED_IMG_EXT[file.type]){
+    throw Error(`${file?.name||'File'} is not a supported image (use PNG, JPG, WebP, GIF, or SVG).`);
+  }
+  if(file.size>MAX_UPLOAD_BYTES){
+    throw Error(`${file.name} is too large (max 5 MB).`);
+  }
+  let dataUrl=await readFileAsDataUrl(file);
+  if(file.size>INLINE_UPLOAD_LIMIT&&file.type!=='image/svg+xml'&&file.type!=='image/gif'){
+    dataUrl=await compressImageDataUrl(dataUrl,file.type);
+  }
+  const safeFile=sanitizeImageFile(file.name,file.type,taken);
+  const label=(file.name.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ').trim())||safeFile;
+  return {file:safeFile,label,alt:label,dataUrl,uploaded:true,at:Date.now()};
+}
 let S, activeRunId=0, stopProctor=null;
 const fsSupported=()=>Boolean(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const isFullscreen=()=>Boolean(document.fullscreenElement||document.webkitFullscreenElement);
@@ -53,9 +139,18 @@ function consoleBridge(runId){
   })();<\/script>`;
 }
 function resolveDummyImages(text){
-  if(typeof location==='undefined'||!location.href)return text;
-  return String(text||'').replace(/(["'(])(?:\.?\/)?(?:images\/)?(campus\.svg|lab\.svg|library\.svg|student\.svg|banner\.svg)(?=["')])/gi,
-    (_,pre,name)=>pre+new URL('images/'+name.toLowerCase(),location.href).href);
+  const builtins=new Map(DUMMY_IMAGES.map(x=>[x.file.toLowerCase(),x.file]));
+  const uploads=new Map(loadUserImages().map(x=>[x.file.toLowerCase(),x.dataUrl]));
+  const names=[...new Set([...builtins.keys(),...uploads.keys()])].sort((a,b)=>b.length-a.length);
+  if(!names.length)return text;
+  const re=new RegExp(`(["'(])(?:\\.?/)?(?:images/)?(${names.map(escRe).join('|')})(?=["')])`,'gi');
+  return String(text||'').replace(re,(_,pre,name)=>{
+    const key=name.toLowerCase();
+    if(uploads.has(key))return pre+uploads.get(key);
+    const file=builtins.get(key);
+    if(typeof location!=='undefined'&&location.href)return pre+new URL('images/'+file,location.href).href;
+    return pre+'images/'+file;
+  });
 }
 function build(code,runId){
   let cssDone=false, jsDone=false;
@@ -263,7 +358,7 @@ function editor(t,fsAttempt=null,opts={}){
     </div>
     <section class="editor-box">
       <div class="editor-top">
-        <div class="tabs" role="tablist">${files.map(([k,f],i)=>`<button type="button" class="tab${i?'':' active'}" role="tab" aria-selected="${!i}" data-tab="${k}"><span class="dot dot-${k}"></span>${f}</button>`).join('')}<button type="button" class="tab" role="tab" aria-selected="false" data-tab="images"><span class="dot dot-img"></span>Images (${DUMMY_IMAGES.length})</button></div>
+        <div class="tabs" role="tablist">${files.map(([k,f],i)=>`<button type="button" class="tab${i?'':' active'}" role="tab" aria-selected="${!i}" data-tab="${k}"><span class="dot dot-${k}"></span>${f}</button>`).join('')}<button type="button" class="tab" role="tab" aria-selected="false" data-tab="images"><span class="dot dot-img"></span><span id="img-tab-label">Images (${DUMMY_IMAGES.length+loadUserImages().length})</span></button></div>
         <div class="editor-tools">
           <span class="shortcut-hint">Ctrl/⌘ + Enter to run</span>
           <button type="button" id="reset" class="btn-reset">Reset</button>
@@ -273,8 +368,16 @@ function editor(t,fsAttempt=null,opts={}){
         <div id="gutter" class="gutter" aria-hidden="true">1</div>
         <div class="editor-files">${files.map(([k,f],i)=>`<textarea id="${k}" class="code-file${i?'':' active'}" aria-label="${f}" spellcheck="false">${esc(code[k])}</textarea>`).join('')}</div>
         <div id="img-panel" class="img-panel">
-          <p class="img-panel-note">Use any image path below in HTML, CSS, or JS (e.g. <code>images/campus.svg</code>), or click Insert.</p>
-          <div class="img-grid">${DUMMY_IMAGES.map(img=>`<div class="img-card"><img src="images/${img.file}" alt="${esc(img.alt)}"><div class="img-meta"><strong>${esc(img.label)}</strong><code class="img-path">images/${img.file}</code><div class="img-actions"><button type="button" data-ins-html="${img.file}">+ HTML &lt;img&gt;</button><button type="button" class="btn-secondary" data-ins-css="${img.file}">+ CSS url()</button></div></div></div>`).join('')}</div>
+          <div class="img-upload-bar">
+            <div class="img-upload-info">
+              <strong>Upload your own image</strong>
+              <span>PNG, JPG, WebP, GIF, or SVG (max 5 MB). Saved locally in this browser.</span>
+            </div>
+            <label class="btn-upload" for="img-upload">+ Upload image<input id="img-upload" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple></label>
+          </div>
+          <p id="img-upload-status" class="img-upload-status"></p>
+          <p class="img-panel-note">Use any image path below in HTML, CSS, or JS (e.g. <code>images/vignan-university.png</code>), or click Insert.</p>
+          <div id="img-panel-content"></div>
         </div>
       </div>
       <div class="editor-footer">
@@ -419,32 +522,94 @@ function editor(t,fsAttempt=null,opts={}){
     $('#img-panel').classList.toggle('active',isImg);
     if(!isImg){syncGutter();$('#'+tab).focus()}
   };
+  const setUploadStatus=(msg,kind='')=>{
+    const el=$('#img-upload-status');
+    if(!el)return;
+    el.className='img-upload-status'+(kind?' '+kind:'');
+    el.textContent=msg;
+  };
+  const imgCardHtml=img=>{
+    const src=img.uploaded?img.dataUrl:`images/${img.file}`;
+    const containCls=(img.contain||img.uploaded)?' img-contain':'';
+    const badge=img.uploaded?'<span class="img-badge">Uploaded</span>':'';
+    const delBtn=img.uploaded?`<button type="button" class="btn-danger img-del-btn" data-del-img="${esc(img.file)}" title="Delete image">Delete</button>`:'';
+    return `<div class="img-card${containCls}"><div class="img-thumb">${badge}<img src="${esc(src)}" alt="${esc(img.alt)}"></div><div class="img-meta"><strong>${esc(img.label)}</strong><code class="img-path">images/${esc(img.file)}</code><div class="img-actions"><button type="button" data-ins-html="${esc(img.file)}">+ HTML &lt;img&gt;</button><button type="button" class="btn-secondary" data-ins-css="${esc(img.file)}">+ CSS url()</button>${delBtn}</div></div></div>`;
+  };
+  const renderImages=()=>{
+    const uploaded=loadUserImages();
+    const tabLabel=$('#img-tab-label');
+    if(tabLabel)tabLabel.textContent=`Images (${DUMMY_IMAGES.length+uploaded.length})`;
+    const box=$('#img-panel-content');
+    if(!box)return;
+    const uploadedSection=uploaded.length?`<div class="img-section-title">Your uploaded images (${uploaded.length})</div><div class="img-grid">${uploaded.map(imgCardHtml).join('')}</div>`:'';
+    box.innerHTML=`${uploadedSection}<div class="img-section-title">Built-in images &amp; logos (${DUMMY_IMAGES.length})</div><div class="img-grid">${DUMMY_IMAGES.map(imgCardHtml).join('')}</div>`;
+    on('#img-panel [data-ins-html]',d=>{
+      const img=[...loadUserImages(),...DUMMY_IMAGES].find(x=>x.file===d.insHtml);
+      if(!img)return;
+      const alt=String(img.alt||img.label||img.file).replace(/"/g,'&quot;');
+      const tag=`<img src="images/${img.file}" alt="${alt}">`;
+      const ta=$('#html');
+      if(/<body>\s*<script/i.test(ta.value)){
+        ta.value=ta.value.replace(/(<body>\s*)/i,`$1  ${tag}\n`);
+      }else if(/<\/body>/i.test(ta.value)){
+        ta.value=ta.value.replace(/(\s*<\/body>)/i,`\n  ${tag}$1`);
+      }else{
+        ta.value+=(ta.value&&!ta.value.endsWith('\n')?'\n':'')+tag;
+      }
+      saveDraft();switchTab('html');runCode();
+    });
+    on('#img-panel [data-ins-css]',d=>{
+      const ta=$('#css');
+      const rule=`background-image: url("images/${d.insCss}");`;
+      const pos=ta.selectionStart??ta.value.length;
+      const before=ta.value.slice(0,pos);
+      const inBlock=before.lastIndexOf('{')>before.lastIndexOf('}');
+      const snippet=inBlock?rule:`body {\n  ${rule}\n  background-size: cover;\n}`;
+      ta.setRangeText((before&&!before.endsWith('\n')?'\n':'')+snippet+'\n',pos,ta.selectionEnd??pos,'end');
+      saveDraft();switchTab('css');runCode();
+    });
+    on('#img-panel [data-del-img]',d=>{
+      const file=d.delImg;
+      if(!confirm(`Delete uploaded image "${file}"?`))return;
+      const next=loadUserImages().filter(x=>x.file!==file);
+      if(saveUserImages(next)){
+        setUploadStatus(`Deleted images/${file}.`,'ok');
+        renderImages();
+        runCode();
+      }
+    });
+  };
+  renderImages();
+  $('#img-upload').onchange=async e=>{
+    const picked=[...(e.target.files||[])];
+    e.target.value='';
+    if(!picked.length)return;
+    const existing=loadUserImages();
+    const taken=new Set([...DUMMY_IMAGES,...existing].map(x=>x.file.toLowerCase()));
+    const added=[];
+    const errors=[];
+    for(const f of picked){
+      try{
+        const item=await processUploadedImage(f,taken);
+        taken.add(item.file.toLowerCase());
+        added.push(item);
+      }catch(err){
+        errors.push(err.message);
+      }
+    }
+    if(added.length){
+      const next=[...added.reverse(),...existing];
+      if(saveUserImages(next)){
+        renderImages();
+        runCode();
+        setUploadStatus(`Added ${added.map(x=>'images/'+x.file).join(', ')}${errors.length?' · '+errors.join(' '):''}`,errors.length?'err':'ok');
+      }
+    }else if(errors.length){
+      setUploadStatus(errors.join(' '),'err');
+    }
+  };
   on('#back',()=>{leaveEditor(true);load(isPractice?practice:home)});
   on('[data-tab]',d=>switchTab(d.tab));
-  on('[data-ins-html]',d=>{
-    const img=DUMMY_IMAGES.find(x=>x.file===d.insHtml);
-    if(!img)return;
-    const tag=`<img src="images/${img.file}" alt="${img.alt}">`;
-    const ta=$('#html');
-    if(/<body>\s*<script/i.test(ta.value)){
-      ta.value=ta.value.replace(/(<body>\s*)/i,`$1  ${tag}\n`);
-    }else if(/<\/body>/i.test(ta.value)){
-      ta.value=ta.value.replace(/(\s*<\/body>)/i,`\n  ${tag}$1`);
-    }else{
-      ta.value+=(ta.value&&!ta.value.endsWith('\n')?'\n':'')+tag;
-    }
-    saveDraft();switchTab('html');runCode();
-  });
-  on('[data-ins-css]',d=>{
-    const ta=$('#css');
-    const rule=`background-image: url("images/${d.insCss}");`;
-    const pos=ta.selectionStart??ta.value.length;
-    const before=ta.value.slice(0,pos);
-    const inBlock=before.lastIndexOf('{')>before.lastIndexOf('}');
-    const snippet=inBlock?rule:`body {\n  ${rule}\n  background-size: cover;\n}`;
-    ta.setRangeText((before&&!before.endsWith('\n')?'\n':'')+snippet+'\n',pos,ta.selectionEnd??pos,'end');
-    saveDraft();switchTab('css');runCode();
-  });
   on('#clear-log',()=>{$('#console-out').innerHTML='<div class="log-empty">Cleared.</div>'});
   on('#reset',()=>{
     if(!confirm('Reset all 3 files to starter code?'))return;

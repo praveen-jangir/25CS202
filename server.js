@@ -11,6 +11,14 @@ const files = {
   '/app.js': ['app.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css']
 };
+const imageTypes = {
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+};
 
 async function start() {
   let adminInfo = process.env.ADMIN_PASSWORD || '';
@@ -33,11 +41,12 @@ async function start() {
         }
       });
     }
-    const imgMatch = url.match(/^\/images\/([a-z0-9_-]+\.svg)$/i);
+    const imgMatch = url.match(/^\/images\/([a-z0-9_-]+\.(svg|png|jpe?g|webp|gif))$/i);
     if (imgMatch) {
       const imgPath = path.join(__dirname, 'public', 'images', imgMatch[1]);
       if (fs.existsSync(imgPath)) {
-        res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
+        const ext = path.extname(imgMatch[1]).toLowerCase();
+        res.writeHead(200, { 'Content-Type': imageTypes[ext] || 'application/octet-stream' });
         return fs.createReadStream(imgPath).pipe(res);
       }
     }
